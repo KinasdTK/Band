@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<meta name="theme-color" content="#f7f5f0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>Band Book</title>
+<style>
+  :root{
+    --bg:#f7f5f0; --surface:#ffffff; --surface2:#efede7;
+    --text:#191817; --muted:#77736c; --line:#e4e0d8;
+    --accent:#c4552d; --accent-soft:#f6e5dc;
+    --shadow:0 1px 2px rgba(25,24,23,.05),0 8px 24px rgba(25,24,23,.04);
+    --radius:18px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#131211; --surface:#1d1c1a; --surface2:#292724;
+      --text:#f3f0e9; --muted:#a29d93; --line:#33302c;
+      --accent:#f08a5d; --accent-soft:#3a241b;
+      --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.18);
+    }
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  body{min-height:100dvh;padding-bottom:env(safe-area-inset-bottom)}
+  button,input,textarea{font:inherit;color:inherit}
+  button{border:0;background:none;cursor:pointer}
+  .app{max-width:760px;margin:0 auto;min-height:100dvh}
+  .screen{display:none;min-height:100dvh}
+  .screen.active{display:block}
+  .topbar{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-bottom:1px solid transparent;transition:border-color .2s}
+  .topbar.scrolled{border-color:var(--line)}
+  .bar{display:flex;align-items:center;gap:10px;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;min-height:56px}
+  .bar h1{font-size:24px;letter-spacing:-.04em;margin:0;flex:1;font-weight:750}
+  .bar h2{font-size:16px;margin:0;flex:1;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .icon-btn{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;flex:none;background:var(--surface);box-shadow:var(--shadow);font-size:18px;line-height:1}
+  .icon-btn:active{transform:scale(.96)}
+  .text-btn{padding:9px 12px;border-radius:11px;font-size:14px;font-weight:650;color:var(--accent);background:var(--accent-soft);flex:none}
+  .content{padding:0 16px 40px}
+  .searchwrap{position:relative;margin:6px 0 18px}
+  .searchwrap svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--muted)}
+  .search{width:100%;padding:13px 14px 13px 42px;border-radius:14px;border:1px solid var(--line);background:var(--surface);outline:none;font-size:15px}
+  .search:focus{border-color:var(--accent)}
+  .song-list{display:grid;gap:10px}
+  .song-card{text-align:left;width:100%;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow);transition:transform .12s}
+  .song-card:active{transform:scale(.985)}
+  .song-top{display:flex;align-items:flex-start;gap:12px}
+  .song-title{font-size:17px;font-weight:700;letter-spacing:-.02em;line-height:1.25;margin:0}
+  .song-artist{font-size:13px;color:var(--muted);margin-top:3px}
+  .key-badge{flex:none;background:var(--surface2);border-radius:9px;padding:5px 9px;font-size:12px;font-weight:700;color:var(--muted)}
+  .song-preview{font-size:13px;color:var(--muted);margin-top:10px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+  .empty{border:1px dashed var(--line);border-radius:var(--radius);padding:34px 20px;text-align:center;color:var(--muted);font-size:14px;line-height:1.6}
+  .fab{position:fixed;right:calc(18px + env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:19px;background:var(--accent);color:#fff;display:grid;place-items:center;box-shadow:0 12px 28px rgba(196,85,45,.28);z-index:30;font-size:28px;font-weight:300}
+  .fab:active{transform:scale(.95)}
+  .viewer-head{padding:14px 0 20px;border-bottom:1px solid var(--line)}
+  .viewer-title{font-size:30px;line-height:1.1;letter-spacing:-.045em;margin:0 0 7px;font-weight:760}
+  .viewer-meta{font-size:14px;color:var(--muted);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .dot{width:3px;height:3px;border-radius:50%;background:var(--muted)}
+  .lyrics{padding:24px 0 120px;font-size:var(--lyric-size,19px);line-height:1.7}
+  .line{margin:0 0 14px;min-height:1em;white-space:pre-wrap}
+  .chord-line{display:flex;flex-wrap:wrap;align-items:flex-end;margin-bottom:16px;row-gap:8px}
+  .chord-token{display:inline-flex;flex-direction:column;white-space:pre;min-width:0}
+  .chord{font-size:.63em;font-weight:750;color:var(--accent);line-height:1.15;letter-spacing:.01em;margin-bottom:1px}
+  .lyric{white-space:pre}
+  .section-label{font-size:.65em;font-weight:750;color:var(--muted);letter-spacing:.12em;text-transform:uppercase;margin:24px 0 10px}
+  .toolbar{position:fixed;left:0;right:0;bottom:0;z-index:40;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-top:1px solid var(--line)}
+  .toolbar-inner{max-width:760px;margin:0 auto;display:flex;align-items:center;gap:6px}
+  .tool{flex:1;padding:10px 4px;border-radius:13px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;font-weight:650;color:var(--muted);background:transparent}
+  .tool.active{color:var(--accent);background:var(--accent-soft)}
+  .tool span.ico{font-size:17px;line-height:1}
+  .transpose-pill{display:flex;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:13px;flex:none;overflow:hidden}
+  .transpose-pill button{width:38px;height:42px;font-size:17px;font-weight:600}
+  .transpose-pill .val{min-width:42px;text-align:center;font-size:13px;font-weight:750}
+  .editor{padding-bottom:110px}
+  .field{margin-bottom:18px}
+  .label{display:block;font-size:12px;font-weight:750;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin:0 0 7px 2px}
+  .input,.textarea{width:100%;border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:14px;outline:none}
+  .input:focus,.textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  .input{font-size:16px}
+  .textarea{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:15px;line-height:1.65;resize:vertical;min-height:360px}
+  .hint{font-size:12px;color:var(--muted);line-height:1.55;margin-top:8px}
+  .hint code{background:var(--surface2);padding:1px 5px;border-radius:5px;font-size:11px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .primary{width:100%;padding:15px;border-radius:15px;background:var(--accent);color:#fff;font-weight:750;font-size:16px;box-shadow:0 8px 20px rgba(196,85,45,.2)}
+  .primary:active{transform:scale(.99)}
+  .danger{width:100%;padding:14px;border-radius:15px;color:#c0392b;font-weight:650;font-size:14px;background:var(--surface);border:1px solid var(--line);margin-top:10px}
+  .sheet-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:50;display:none}
+  .sheet-backdrop.open{display:block}
+  .sheet{position:fixed;left:0;right:0;bottom:0;z-index:51;background:var(--bg);border-radius:24px 24px 0 0;padding:10px 18px calc(24px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .24s ease;max-width:760px;margin:0 auto}
+  .sheet.open{transform:translateY(0)}
+  .grabber{width:38px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 18px}
+  .sheet h3{margin:0 0 5px;font-size:19px;letter-spacing:-.025em}
+  .sheet p{margin:0 0 18px;color:var(--muted);font-size:13px;line-height:1.5}
+  .sheet-actions{display:grid;gap:8px}
+  .sheet-actions button{padding:14px;border-radius:13px;background:var(--surface);border:1px solid var(--line);font-weight:650;font-size:15px;text-align:left}
+  .sheet-actions button.destructive{color:#c0392b}
+  .toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:#191817;color:#fff;padding:11px 16px;border-radius:12px;font-size:13px;font-weight:600;opacity:0;pointer-events:none;transition:.2s;z-index:80;white-space:nowrap}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  .hidden{display:none!important}
+  @media (min-width:680px){ .viewer-title{font-size:36px} }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- LIBRARY -->
+  <section id="screen-library" class="screen active">
+    <div class="topbar"><div class="bar">
+      <h1>Band Book</h1>
+      <button class="icon-btn" id="menuBtn" aria-label="Menu">⋯</button>
+    </div></div>
+    <div class="content">
+      <div class="searchwrap">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="search" class="search" type="search" placeholder="Search songs or artists" autocomplete="off">
+      </div>
+      <div id="songList" class="song-list"></div>
+      <button class="fab" id="addBtn" aria-label="Add song">+</button>
+    </div>
+  </section>
+
+  <!-- VIEWER -->
+  <section id="screen-viewer" class="screen">
+    <div class="topbar" id="viewerTop"><div class="bar">
+      <button class="icon-btn" data-back aria-label="Back">‹</button>
+      <h2 id="viewerBarTitle"></h2>
+      <button class="text-btn" id="editBtn">Edit</button>
+    </div></div>
+    <div class="content">
+      <div class="viewer-head">
+        <h1 class="viewer-title" id="viewerTitle"></h1>
+        <div class="viewer-meta">
+          <span id="viewerArtist"></span>
+          <span class="dot" id="metaDot"></span>
+          <span id="viewerKey"></span>
+          <span class="dot" id="tempoDot"></span>
+          <span id="viewerTempo"></span>
+        </div>
+      </div>
+      <div id="lyrics" class="lyrics"></div>
+    </div>
+    <div class="toolbar"><div class="toolbar-inner">
+      <button class="tool" id="fontDown"><span class="ico">A−</span>Text</button>
+      <button class="tool" id="fontUp"><span class="ico">A+</span>Text</button>
+      <div class="transpose-pill">
+        <button id="transDown" aria-label="Transpose down">−</button>
+        <span class="val" id="transVal">0</span>
+        <button id="transUp" aria-label="Transpose up">+</button>
+      </div>
+      <button class="tool" id="scrollBtn"><span class="ico">↕</span><span id="scrollLabel">Scroll</span></button>
+    </div></div>
+  </section>
+
+  <!-- EDITOR -->
+  <section id="screen-editor" class="screen">
+    <div class="topbar"><div class="bar">
+      <button class="icon-btn" data-back aria-label="Back">‹</button>
+      <h2 id="editorBarTitle">New song</h2>
+      <button class="text-btn" id="saveBtn">Save</button>
+    </div></div>
+    <div class="content editor">
+      <div class="field">
+        <label class="label" for="fTitle">Title</label>
+        <input id="fTitle" class="input" placeholder="Song title" autocomplete="off">
+      </div>
+      <div class="grid2">
+        <div class="field">
+          <label class="label" for="fArtist">Artist</label>
+          <input id="fArtist" class="input" placeholder="Artist" autocomplete="off">
+        </div>
+        <div class="field">
+          <label class="label" for="fKey">Key</label>
+          <input id="fKey" class="input" placeholder="e.g. G" autocomplete="off">
+        </div>
+      </div>
+      <div class="field">
+        <label class="label" for="fTempo">Tempo</label>
+        <input id="fTempo" class="input" type="number" inputmode="numeric" placeholder="BPM (optional)">
+      </div>
+      <div class="field">
+        <label class="label" for="fContent">Lyrics &amp; chords</label>
+        <textarea id="fContent" class="textarea" placeholder="[G]Amazing grace, how [C]sweet the sound&#10;[G]That saved a [D]wretch like me&#10;&#10;[G]I once was lost, but [C]now am found&#10;Was [G]blind but [D]now I [G]see"></textarea>
+        <p class="hint">Put chords in square brackets right before the word they land on: <code>[G]Amazing grace</code>. Leave a blank line between verses. Section labels like <code>[Verse 1]</code> also work.</p>
+      </div>
+      <button class="primary" id="saveBtn2">Save song</button>
+      <button class="danger hidden" id="deleteBtn">Delete this song</button>
+    </div>
+  </section>
+</div>
+
+<div class="sheet-backdrop" id="sheetBackdrop"></div>
+<div class="sheet" id="menuSheet">
+  <div class="grabber"></div>
+  <h3>Your songbook</h3>
+  <p>Everything is saved on this device. Export a backup before clearing your browser data.</p>
+  <div class="sheet-actions">
+    <button id="exportBtn">Export songbook (.json)</button>
+    <button id="importBtn">Import songbook</button>
+    <button id="themeBtn">Toggle light / dark</button>
+    <button class="destructive" id="clearBtn">Delete all songs</button>
+  </div>
+</div>
+<input type="file" id="importFile" accept=".json,application/json" class="hidden">
+<div class="toast" id="toast"></div>
+
+<script>
+const STORE_KEY = 'bandbook.songs.v1';
+const seed = [{
+  id: 'sample-1',
+  title: 'Amazing Grace',
+  artist: 'Traditional',
+  key: 'G',
+  tempo: '72',
+  content: `[Verse 1]
+[G]Amazing grace, how [C]sweet the sound
+That [G]saved a [D]wretch like me
+[G]I once was lost, but [C]now am found
+Was [G]blind but [D]now I [G]see
+
+[Verse 2]
+[G]'Twas grace that taught my [C]heart to fear
+And [G]grace my [D]fears relieved
+How [G]precious did that [C]grace appear
+The [G]hour I [D]first be[G]lieved`
+}];
+
+let songs = load();
+let currentId = null;
+let transpose = 0;
+let fontSize = Number(localStorage.getItem('bandbook.font') || 19);
+let scrollTimer = null;
+let scrollSpeed = 0.55;
+
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+
+function load(){
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch(e){}
+  return seed;
+}
+function save(){
+  localStorage.setItem(STORE_KEY, JSON.stringify(songs));
+}
+function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+function show(screen){
+  $$('.screen').forEach(s => s.classList.remove('active'));
+  $('#screen-' + screen).classList.add('active');
+  window.scrollTo(0,0);
+  if (screen !== 'viewer') stopScroll();
+}
+function toast(msg){
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+function renderLibrary(){
+  const q = $('#search').value.trim().toLowerCase();
+  const list = songs.filter(s => !q || (s.title + ' ' + (s.artist||'')).toLowerCase().includes(q));
+  const el = $('#songList');
+  if (!list.length){
+    el.innerHTML = `<div class="empty">${songs.length ? 'No songs match your search.' : 'No songs yet. Tap + to add your first song.'}</div>`;
+    return;
+  }
+  el.innerHTML = list.map(s => {
+    const preview = (s.content || '').replace(/\[[^\]]*\]/g,'').replace(/\n+/g,' · ').trim();
+    return `<button class="song-card" data-id="${s.id}">
+      <div class="song-top">
+        <div style="flex:1;min-width:0">
+          <h3 class="song-title">${esc(s.title)}</h3>
+          ${s.artist ? `<div class="song-artist">${esc(s.artist)}</div>` : ''}
+        </div>
+        ${s.key ? `<span class="key-badge">${esc(s.key)}</span>` : ''}
+      </div>
+      ${preview ? `<div class="song-preview">${esc(preview)}</div>` : ''}
+    </button>`;
+  }).join('');
+  el.querySelectorAll('.song-card').forEach(b => b.onclick = () => openSong(b.dataset.id));
+}
+
+function currentSong(){ return songs.find(s => s.id === currentId); }
+
+function openSong(id){
+  currentId = id;
+  transpose = 0;
+  const s = currentSong();
+  if (!s) return;
+  $('#viewerTitle').textContent = s.title;
+  $('#viewerBarTitle').textContent = s.title;
+  $('#viewerArtist').textContent = s.artist || 'No artist';
+  $('#viewerKey').textContent = s.key ? 'Key ' + s.key : '';
+  $('#viewerTempo').textContent = s.tempo ? s.tempo + ' BPM' : '';
+  $('#metaDot').style.display = s.key ? '' : 'none';
+  $('#tempoDot').style.display = s.tempo ? '' : 'none';
+  renderLyrics();
+  show('viewer');
+}
+
+const SHARPS = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const FLATS  = ['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
+const NOTE_INDEX = {C:0,'C#':1,Db:1,D:2,'D#':3,Eb:3,E:4,F:5,'F#':6,Gb:6,G:7,'G#':8,Ab:8,A:9,'A#':10,Bb:10,B:11};
+
+function transposeChord(chord, semis){
+  if (!semis) return chord;
+  return chord.replace(/^([A-G])([#b]?)/, (m, root, accidental) => {
+    const idx = NOTE_INDEX[root + accidental];
+    if (idx === undefined) return m;
+    const next = (idx + semis + 120) % 12;
+    return SHARPS[next];
+  });
+}
+function transposeLine(line, semis){
+  return line.replace(/\[([^\]]+)\]/g, (m, chord) => '[' + transposeChord(chord, semis) + ']');
+}
+
+function renderLyrics(){
+  const s = currentSong();
+  if (!s) return;
+  const content = transposeLine(s.content || '', transpose);
+  const container = $('#lyrics');
+  container.style.setProperty('--lyric-size', fontSize + 'px');
+  $('#transVal').textContent = (transpose > 0 ? '+' : '') + transpose;
+  if (!content.trim()){
+    container.innerHTML = '<div class="empty">This song has no lyrics yet. Tap Edit to add them.</div>';
+    return;
+  }
+  const out = [];
+  content.split('\n').forEach(line => {
+    if (!line.trim()){ out.push('<div style="height:10px"></div>'); return; }
+    if (/^\[[^\]]+\]$/.test(line.trim()) && !/[A-G](#|b)?(m|maj|min|sus|dim|aug|add|\d|\/|$)/.test(line.trim().slice(1,-1))){
+      out.push(`<div class="section-label">${esc(line.trim().slice(1,-1))}</div>`);
+      return;
+    }
+    if (!line.includes('[')){
+      out.push(`<div class="line">${esc(line)}</div>`);
+      return;
+    }
+    const parts = [];
+    let last = 0;
+    const regex = /\[([^\]]+)\]/g;
+    let m;
+    while ((m = regex.exec(line)) !== null){
+      if (m.index > last) parts.push({chord:'', text:line.slice(last, m.index)});
+      const next = regex.lastIndex;
+      const nextMatch = line.indexOf('[', next);
+      const text = line.slice(next, nextMatch === -1 ? line.length : nextMatch);
+      parts.push({chord:m[1], text});
+      last = nextMatch === -1 ? line.length : nextMatch;
+      if (nextMatch === -1) break;
+      regex.lastIndex = nextMatch;
+    }
+    if (last < line.length) parts.push({chord:'', text:line.slice(last)});
+    const html = parts.map(p => `<span class="chord-token">${p.chord ? `<span class="chord">${esc(p.chord)}</span>` : '<span class="chord">&nbsp;</span>'}<span class="lyric">${esc(p.text)}</span></span>`).join('');
+    out.push(`<div class="chord-line">${html}</div>`);
+  });
+  container.innerHTML = out.join('');
+}
+
+function openEditor(isNew){
+  const s = isNew ? null : currentSong();
+  $('#editorBarTitle').textContent = isNew ? 'New song' : 'Edit song';
+  $('#fTitle').value = s ? s.title : '';
+  $('#fArtist').value = s ? (s.artist || '') : '';
+  $('#fKey').value = s ? (s.key || '') : '';
+  $('#fTempo').value = s ? (s.tempo || '') : '';
+  $('#fContent').value = s ? (s.content || '') : '';
+  $('#deleteBtn').classList.toggle('hidden', isNew);
+  currentId = isNew ? null : currentId;
+  show('editor');
+  setTimeout(() => $('#fTitle').focus(), 150);
+}
+
+function saveSong(){
+  const title = $('#fTitle').value.trim();
+  if (!title){ toast('Please add a title'); $('#fTitle').focus(); return; }
+  const data = {
+    title,
+    artist: $('#fArtist').value.trim(),
+    key: $('#fKey').value.trim(),
+    tempo: $('#fTempo').value.trim(),
+    content: $('#fContent').value
+  };
+  if (currentId){
+    const s = currentSong();
+    Object.assign(s, data);
+  } else {
+    const s = {id:uid(), ...data};
+    songs.unshift(s);
+    currentId = s.id;
+  }
+  save();
+  renderLibrary();
+  toast('Saved');
+  openSong(currentId);
+}
+
+function resetTranspose(){ transpose = 0; renderLyrics(); }
+function changeFont(delta){
+  fontSize = Math.min(28, Math.max(14, fontSize + delta));
+  localStorage.setItem('bandbook.font', fontSize);
+  renderLyrics();
+}
+function toggleScroll(){
+  if (scrollTimer){ stopScroll(); return; }
+  $('#scrollBtn').classList.add('active');
+  $('#scrollLabel').textContent = 'Pause';
+  let last = performance.now();
+  function step(now){
+    const dt = Math.min(50, now - last); last = now;
+    window.scrollBy(0, scrollSpeed * dt / 16.67);
+    const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+    if (atBottom){ stopScroll(); return; }
+    scrollTimer = requestAnimationFrame(step);
+  }
+  scrollTimer = requestAnimationFrame(step);
+}
+function stopScroll(){
+  if (scrollTimer) cancelAnimationFrame(scrollTimer);
+  scrollTimer = null;
+  $('#scrollBtn')?.classList.remove('active');
+  if ($('#scrollLabel')) $('#scrollLabel').textContent = 'Scroll';
+}
+
+function openMenu(){ $('#menuBackdrop')?.classList.add('open'); $('#sheetBackdrop').classList.add('open'); $('#menuSheet').classList.add('open'); }
+function closeMenu(){ $('#sheetBackdrop').classList.remove('open'); $('#menuSheet').classList.remove('open'); }
+
+function exportSongs(){
+  const blob = new Blob([JSON.stringify(songs, null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'band-book-' + new Date().toISOString().slice(0,10) + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  closeMenu();
+  toast('Backup exported');
+}
+function importSongs(file){
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const data = JSON.parse(reader.result);
+      if (!Array.isArray(data)) throw new Error();
+      if (!confirm('Import ' + data.length + ' songs? This will replace your current songbook.')) return;
+      songs = data.filter(s => s && s.title).map(s => ({id:s.id || uid(), title:s.title, artist:s.artist || '', key:s.key || '', tempo:s.tempo || '', content:s.content || ''}));
+      save(); renderLibrary(); closeMenu(); toast('Songbook imported');
+    } catch(e){ toast('That file is not a valid songbook'); }
+  };
+  reader.readAsText(file);
+}
+
+$('#search').addEventListener('input', renderLibrary);
+$('#addBtn').onclick = () => openEditor(true);
+$('#menuBtn').onclick = openMenu;
+$('#sheetBackdrop').onclick = closeMenu;
+$('#editBtn').onclick = () => openEditor(false);
+$('#saveBtn').onclick = saveSong;
+$('#saveBtn2').onclick = saveSong;
+$('#deleteBtn').onclick = () => {
+  const s = currentSong();
+  if (!s) return;
+  if (confirm('Delete "' + s.title + '"?')){
+    songs = songs.filter(x => x.id !== s.id);
+    save(); renderLibrary(); show('library'); toast('Song deleted');
+  }
+};
+$$('[data-back]').forEach(b => b.onclick = () => {
+  if ($('#screen-editor').classList.contains('active')) show(currentId ? 'viewer' : 'library');
+  else show('library');
+});
+$('#transUp').onclick = () => { transpose = Math.min(11, transpose + 1); renderLyrics(); };
+$('#transDown').onclick = () => { transpose = Math.max(-11, transpose - 1); renderLyrics(); };
+$('#fontUp').onclick = () => changeFont(1);
+$('#fontDown').onclick = () => changeFont(-1);
+$('#scrollBtn').onclick = toggleScroll;
+$('#exportBtn').onclick = exportSongs;
+$('#importBtn').onclick = () => $('#importFile').click();
+$('#importFile').onchange = e => { if (e.target.files[0]) importSongs(e.target.files[0]); e.target.value = ''; };
+$('#themeBtn').onclick = () => {
+  const root = document.documentElement;
+  const dark = getComputedStyle(root).getPropertyValue('--bg').trim() === '#131211';
+  root.style.setProperty('--bg', dark ? '#f7f5f0' : '#131211');
+  root.style.setProperty('--surface', dark ? '#ffffff' : '#1d1c1a');
+  root.style.setProperty('--surface2', dark ? '#efede7' : '#292724');
+  root.style.setProperty('--text', dark ? '#191817' : '#f3f0e9');
+  root.style.setProperty('--muted', dark ? '#77736c' : '#a29d93');
+  root.style.setProperty('--line', dark ? '#e4e0d8' : '#33302c');
+  root.style.setProperty('--accent', dark ? '#c4552d' : '#f08a5d');
+  root.style.setProperty('--accent-soft', dark ? '#f6e5dc' : '#3a241b');
+  closeMenu();
+};
+$('#clearBtn').onclick = () => {
+  if (confirm('Delete every song? This cannot be undone.')){
+    songs = []; save(); renderLibrary(); closeMenu(); toast('Songbook cleared');
+  }
+};
+
+window.addEventListener('scroll', () => {
+  document.querySelectorAll('.topbar').forEach(t => t.classList.toggle('scrolled', window.scrollY > 6));
+}, {passive:true});
+
+renderLibrary();
+</script>
+</body>
+</html>
