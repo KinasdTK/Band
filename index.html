@@ -133,6 +133,8 @@
   .entry-unit.marked .entry-lyric{color:var(--accent);font-weight:750}
   .section-label.placement{margin-top:4px}
   @media (max-width:420px){ .step-pill span.lbl{display:none} .step-pill{justify-content:center} }
+  .brand{flex:1;min-width:0}
+  .version{display:block;margin:0 0 1px 2px;font-size:10px;font-weight:750;letter-spacing:.1em;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -141,7 +143,10 @@
   <!-- LIBRARY -->
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
-      <h1>Band Book</h1>
+      <div class="brand">
+        <span class="version">v1.3</span>
+        <h1>Band Book</h1>
+      </div>
       <button class="icon-btn" id="menuBtn" aria-label="Menu">⋯</button>
     </div></div>
     <div class="content">
