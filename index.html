@@ -120,4 +120,657 @@
   .tap-word.marked{background:var(--accent-soft);color:var(--accent);font-weight:750;box-shadow:0 0 0 2px var(--accent-soft)}
   .mark-count{font-size:12px;font-weight:700;color:var(--accent);margin:0 0 12px}
   .wizard-actions{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:stretch;margin-top:18px}
-  .secondary{padding:14px 18px;border-radiu
+  .secondary{padding:14px 18px;border-radius:15px;background:var(--surface);border:1px solid var(--line);font-weight:700;font-size:15px}
+  .entry-box{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:20px 12px;box-shadow:var(--shadow);overflow-x:auto}
+  .entry-line{display:flex;flex-wrap:wrap;align-items:flex-end;margin-bottom:16px;min-height:48px;font-size:18px;line-height:1.5}
+  .entry-unit{display:inline-flex;flex-direction:column;align-items:center;flex:none}
+  .entry-space{display:inline-block;flex:none;width:.34em}
+  .chord-input{width:62px;height:30px;margin-bottom:3px;padding:3px 4px;border-radius:7px;border:1px solid var(--accent);background:var(--accent-soft);color:var(--accent);font-size:14px;font-weight:750;text-align:center;outline:none}
+  .chord-input:focus{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent)}
+  .chord-input::placeholder{color:var(--muted);font-weight:500}
+  .chord-slot{display:block;height:33px}
+  .entry-lyric{white-space:pre}
+  .entry-unit.marked .entry-lyric{color:var(--accent);font-weight:750}
+  .section-label.placement{margin-top:4px}
+  @media (max-width:420px){ .step-pill span.lbl{display:none} .step-pill{justify-content:center} }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- LIBRARY -->
+  <section id="screen-library" class="screen active">
+    <div class="topbar"><div class="bar">
+      <h1>Band Book</h1>
+      <button class="icon-btn" id="menuBtn" aria-label="Menu">⋯</button>
+    </div></div>
+    <div class="content">
+      <div class="searchwrap">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="search" class="search" type="search" placeholder="Search songs or artists" autocomplete="off">
+      </div>
+      <div id="songList" class="song-list"></div>
+      <button class="fab" id="addBtn" aria-label="Add song">+</button>
+    </div>
+  </section>
+
+  <!-- VIEWER -->
+  <section id="screen-viewer" class="screen">
+    <div class="topbar" id="viewerTop"><div class="bar">
+      <button class="icon-btn" data-back aria-label="Back">‹</button>
+      <h2 id="viewerBarTitle"></h2>
+      <button class="text-btn" id="editBtn">Edit</button>
+    </div></div>
+    <div class="content">
+      <div class="viewer-head">
+        <h1 class="viewer-title" id="viewerTitle"></h1>
+        <div class="viewer-meta">
+          <span id="viewerArtist"></span>
+          <span class="dot" id="metaDot"></span>
+          <span id="viewerKey"></span>
+          <span class="dot" id="tempoDot"></span>
+          <span id="viewerTempo"></span>
+        </div>
+      </div>
+      <div id="lyrics" class="lyrics"></div>
+    </div>
+    <div class="toolbar"><div class="toolbar-inner">
+      <button class="tool" id="fontDown"><span class="ico">A−</span>Text</button>
+      <button class="tool" id="fontUp"><span class="ico">A+</span>Text</button>
+      <div class="transpose-pill">
+        <button id="transDown" aria-label="Transpose down">−</button>
+        <span class="val" id="transVal">0</span>
+        <button id="transUp" aria-label="Transpose up">+</button>
+      </div>
+      <button class="tool" id="scrollBtn"><span class="ico">↕</span><span id="scrollLabel">Scroll</span></button>
+    </div></div>
+  </section>
+
+  <!-- EDITOR -->
+  <section id="screen-editor" class="screen">
+    <div class="topbar"><div class="bar">
+      <button class="icon-btn" data-back aria-label="Back">‹</button>
+      <h2 id="editorBarTitle">New song</h2>
+      <button class="text-btn hidden" id="wizardSaveBtn">Save</button>
+    </div></div>
+    <div class="content editor">
+      <div class="step-track" id="stepTrack">
+        <div class="step-pill active" data-pill="1"><span class="num">1</span><span class="lbl">Details</span></div>
+        <div class="step-pill" data-pill="2"><span class="num">2</span><span class="lbl">Place chords</span></div>
+        <div class="step-pill" data-pill="3"><span class="num">3</span><span class="lbl">Enter chords</span></div>
+      </div>
+
+      <div class="wizard-step active" id="step1">
+        <div class="field">
+          <label class="label" for="fTitle">Title</label>
+          <input id="fTitle" class="input" placeholder="Song title" autocomplete="off">
+        </div>
+        <div class="grid2">
+          <div class="field">
+            <label class="label" for="fArtist">Artist</label>
+            <input id="fArtist" class="input" placeholder="Artist" autocomplete="off">
+          </div>
+          <div class="field">
+            <label class="label" for="fKey">Key</label>
+            <input id="fKey" class="input" placeholder="e.g. G" autocomplete="off">
+          </div>
+        </div>
+        <div class="field">
+          <label class="label" for="fTempo">Tempo</label>
+          <input id="fTempo" class="input" type="number" inputmode="numeric" placeholder="BPM (optional)">
+        </div>
+        <div class="field">
+          <label class="label" for="fLyrics">Lyrics</label>
+          <textarea id="fLyrics" class="textarea" placeholder="Type or paste the lyrics here.&#10;&#10;Leave a blank line between verses.&#10;Section labels like [Verse 1] or [Chorus] are optional."></textarea>
+          <p class="hint">No chords yet. You'll tap the exact word or character where each chord changes in the next step.</p>
+        </div>
+        <button class="primary" id="toStep2">Continue to chord placement</button>
+        <button class="danger hidden" id="deleteBtn">Delete this song</button>
+      </div>
+
+      <div class="wizard-step" id="step2">
+        <h3 class="wizard-heading">Where do the chords change?</h3>
+        <p class="wizard-sub">Tap a word or character to mark it. Tap it again to remove the mark. Each marked spot gets its own chord in the next step.</p>
+        <p class="mark-count" id="markCount">0 chords marked</p>
+        <div class="placement-box" id="placementLyrics"></div>
+        <div class="wizard-actions">
+          <button class="secondary" data-step="1">Back</button>
+          <button class="primary" id="toStep3">Add chords</button>
+        </div>
+      </div>
+
+      <div class="wizard-step" id="step3">
+        <h3 class="wizard-heading">Enter the chords</h3>
+        <p class="wizard-sub">Type a chord above each marked spot. Press <strong>Enter</strong> on the keyboard to jump straight to the next box.</p>
+        <div class="entry-box" id="entryLyrics"></div>
+        <div class="wizard-actions">
+          <button class="secondary" data-step="2">Back</button>
+          <button class="primary" id="saveSongBtn">Save song</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+<div class="sheet-backdrop" id="sheetBackdrop"></div>
+<div class="sheet" id="menuSheet">
+  <div class="grabber"></div>
+  <h3>Your songbook</h3>
+  <p>Everything is saved on this device. Export a backup before clearing your browser data.</p>
+  <div class="sheet-actions">
+    <button id="exportBtn">Export songbook (.json)</button>
+    <button id="importBtn">Import songbook</button>
+    <button id="themeBtn">Toggle light / dark</button>
+    <button class="destructive" id="clearBtn">Delete all songs</button>
+  </div>
+</div>
+<input type="file" id="importFile" accept=".json,application/json" class="hidden">
+<div class="toast" id="toast"></div>
+
+<script>
+const STORE_KEY = 'bandbook.songs.v1';
+const seed = [{
+  id: 'sample-1',
+  title: 'Amazing Grace',
+  artist: 'Traditional',
+  key: 'G',
+  tempo: '72',
+  content: `[Verse 1]
+[G]Amazing grace, how [C]sweet the sound
+That [G]saved a [D]wretch like me
+[G]I once was lost, but [C]now am found
+Was [G]blind but [D]now I [G]see
+
+[Verse 2]
+[G]'Twas grace that taught my [C]heart to fear
+And [G]grace my [D]fears relieved
+How [G]precious did that [C]grace appear
+The [G]hour I [D]first be[G]lieved`
+}];
+
+let songs = load();
+let currentId = null;
+let transpose = 0;
+let fontSize = Number(localStorage.getItem('bandbook.font') || 19);
+let scrollTimer = null;
+let scrollSpeed = 0.55;
+
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+
+function load(){
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch(e){}
+  return seed;
+}
+function save(){
+  localStorage.setItem(STORE_KEY, JSON.stringify(songs));
+}
+function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+function show(screen){
+  $$('.screen').forEach(s => s.classList.remove('active'));
+  $('#screen-' + screen).classList.add('active');
+  window.scrollTo(0,0);
+  if (screen !== 'viewer') stopScroll();
+}
+function toast(msg){
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+function renderLibrary(){
+  const q = $('#search').value.trim().toLowerCase();
+  const list = songs.filter(s => !q || (s.title + ' ' + (s.artist||'')).toLowerCase().includes(q));
+  const el = $('#songList');
+  if (!list.length){
+    el.innerHTML = `<div class="empty">${songs.length ? 'No songs match your search.' : 'No songs yet. Tap + to add your first song.'}</div>`;
+    return;
+  }
+  el.innerHTML = list.map(s => {
+    const preview = (s.content || '').replace(/\[[^\]]*\]/g,'').replace(/\n+/g,' · ').trim();
+    return `<button class="song-card" data-id="${s.id}">
+      <div class="song-top">
+        <div style="flex:1;min-width:0">
+          <h3 class="song-title">${esc(s.title)}</h3>
+          ${s.artist ? `<div class="song-artist">${esc(s.artist)}</div>` : ''}
+        </div>
+        ${s.key ? `<span class="key-badge">${esc(s.key)}</span>` : ''}
+      </div>
+      ${preview ? `<div class="song-preview">${esc(preview)}</div>` : ''}
+    </button>`;
+  }).join('');
+  el.querySelectorAll('.song-card').forEach(b => b.onclick = () => openSong(b.dataset.id));
+}
+
+function currentSong(){ return songs.find(s => s.id === currentId); }
+
+function openSong(id){
+  currentId = id;
+  transpose = 0;
+  const s = currentSong();
+  if (!s) return;
+  $('#viewerTitle').textContent = s.title;
+  $('#viewerBarTitle').textContent = s.title;
+  $('#viewerArtist').textContent = s.artist || 'No artist';
+  $('#viewerKey').textContent = s.key ? 'Key ' + s.key : '';
+  $('#viewerTempo').textContent = s.tempo ? s.tempo + ' BPM' : '';
+  $('#metaDot').style.display = s.key ? '' : 'none';
+  $('#tempoDot').style.display = s.tempo ? '' : 'none';
+  renderLyrics();
+  show('viewer');
+}
+
+const SHARPS = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const FLATS  = ['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
+const NOTE_INDEX = {C:0,'C#':1,Db:1,D:2,'D#':3,Eb:3,E:4,F:5,'F#':6,Gb:6,G:7,'G#':8,Ab:8,A:9,'A#':10,Bb:10,B:11};
+
+function transposeChord(chord, semis){
+  if (!semis) return chord;
+  return chord.replace(/^([A-G])([#b]?)/, (m, root, accidental) => {
+    const idx = NOTE_INDEX[root + accidental];
+    if (idx === undefined) return m;
+    const next = (idx + semis + 120) % 12;
+    return SHARPS[next];
+  });
+}
+function transposeLine(line, semis){
+  return line.replace(/\[([^\]]+)\]/g, (m, chord) => '[' + transposeChord(chord, semis) + ']');
+}
+
+function renderLyrics(){
+  const s = currentSong();
+  if (!s) return;
+  const content = transposeLine(s.content || '', transpose);
+  const container = $('#lyrics');
+  container.style.setProperty('--lyric-size', fontSize + 'px');
+  $('#transVal').textContent = (transpose > 0 ? '+' : '') + transpose;
+  if (!content.trim()){
+    container.innerHTML = '<div class="empty">This song has no lyrics yet. Tap Edit to add them.</div>';
+    return;
+  }
+  const out = [];
+  content.split('\n').forEach(line => {
+    if (!line.trim()){ out.push('<div style="height:10px"></div>'); return; }
+    if (/^\[[^\]]+\]$/.test(line.trim()) && !/[A-G](#|b)?(m|maj|min|sus|dim|aug|add|\d|\/|$)/.test(line.trim().slice(1,-1))){
+      out.push(`<div class="section-label">${esc(line.trim().slice(1,-1))}</div>`);
+      return;
+    }
+    if (!line.includes('[')){
+      out.push(`<div class="line">${esc(line)}</div>`);
+      return;
+    }
+    const parts = [];
+    let last = 0;
+    const regex = /\[([^\]]+)\]/g;
+    let m;
+    while ((m = regex.exec(line)) !== null){
+      if (m.index > last) parts.push({chord:'', text:line.slice(last, m.index)});
+      const next = regex.lastIndex;
+      const nextMatch = line.indexOf('[', next);
+      const text = line.slice(next, nextMatch === -1 ? line.length : nextMatch);
+      parts.push({chord:m[1], text});
+      last = nextMatch === -1 ? line.length : nextMatch;
+      if (nextMatch === -1) break;
+      regex.lastIndex = nextMatch;
+    }
+    if (last < line.length) parts.push({chord:'', text:line.slice(last)});
+    const html = parts.map(p => `<span class="chord-token">${p.chord ? `<span class="chord">${esc(p.chord)}</span>` : '<span class="chord">&nbsp;</span>'}<span class="lyric">${esc(p.text)}</span></span>`).join('');
+    out.push(`<div class="chord-line">${html}</div>`);
+  });
+  container.innerHTML = out.join('');
+}
+
+let draft = null;
+const CHORD_NAME_RE = /^[A-G][#b]?(maj|min|m|dim|aug|sus|add)?\d*(\/[A-G][#b]?)?$/;
+function isChordName(c){ return CHORD_NAME_RE.test(c.trim()); }
+
+function parseStoredContent(content){
+  const outLines = [];
+  const chordMap = {};
+  content.split('\n').forEach((line, li) => {
+    const t = line.trim();
+    if (/^\[[^\]]+\]$/.test(t) && !isChordName(t.slice(1,-1))){
+      outLines.push(t);
+      return;
+    }
+    let plain = '', last = 0, m;
+    const chords = [];
+    const re = /\[([^\]]+)\]/g;
+    while ((m = re.exec(line)) !== null){
+      plain += line.slice(last, m.index);
+      if (isChordName(m[1])) chords.push({offset: plain.length, chord: m[1]});
+      else plain += '[' + m[1] + ']';
+      last = re.lastIndex;
+    }
+    plain += line.slice(last);
+    outLines.push(plain);
+    if (chords.length) chordMap[li] = chords;
+  });
+  return {lyrics: outLines.join('\n'), chordMap};
+}
+
+function tokensForLine(line){
+  const units = line.match(/[\u3400-\u9fff]|[A-Za-z0-9][A-Za-z0-9'’\-]*|[ \t]+|./gu) || [];
+  let offset = 0;
+  return units.map(text => {
+    const token = {text, start: offset, end: offset + text.length, space: /^\s+$/.test(text)};
+    offset += text.length;
+    return token;
+  });
+}
+
+function marksFromStored(lyrics, chordMap){
+  const marks = {};
+  lyrics.split('\n').forEach((line, li) => {
+    const placed = chordMap[li];
+    if (!placed) return;
+    const tokens = tokensForLine(line);
+    placed.forEach(item => {
+      let idx = tokens.findIndex(t => !t.space && t.end > item.offset);
+      if (idx < 0) idx = tokens.findIndex(t => !t.space && t.start >= item.offset);
+      if (idx >= 0) marks['l' + li + 't' + idx] = item.chord;
+    });
+  });
+  return marks;
+}
+
+function openEditor(isNew){
+  const song = isNew ? null : currentSong();
+  currentId = isNew ? null : currentId;
+  const parsed = parseStoredContent(song ? (song.content || '') : '');
+  draft = {
+    id: song ? song.id : null,
+    title: song ? song.title : '',
+    artist: song ? (song.artist || '') : '',
+    key: song ? (song.key || '') : '',
+    tempo: song ? (song.tempo || '') : '',
+    lyrics: parsed.lyrics,
+    originalLyrics: parsed.lyrics,
+    chordMap: parsed.chordMap,
+    marks: song ? marksFromStored(parsed.lyrics, parsed.chordMap) : {}
+  };
+  $('#fTitle').value = draft.title;
+  $('#fArtist').value = draft.artist;
+  $('#fKey').value = draft.key;
+  $('#fTempo').value = draft.tempo;
+  $('#fLyrics').value = draft.lyrics;
+  $('#deleteBtn').classList.toggle('hidden', isNew);
+  show('editor');
+  goStep(1);
+  if (isNew) setTimeout(() => $('#fTitle').focus(), 180);
+}
+
+function collectDetails(){
+  draft.title = $('#fTitle').value.trim();
+  draft.artist = $('#fArtist').value.trim();
+  draft.key = $('#fKey').value.trim();
+  draft.tempo = $('#fTempo').value.trim();
+  draft.lyrics = $('#fLyrics').value;
+}
+
+function goStep(n){
+  if (n > 1){
+    collectDetails();
+    if (!draft.title){ toast('Please add a title'); goStep(1); $('#fTitle').focus(); return; }
+  }
+  if (n === 2){
+    if (draft.lyrics !== draft.originalLyrics){
+      draft.marks = {};
+      draft.originalLyrics = draft.lyrics;
+    }
+    renderPlacement();
+  }
+  if (n === 3) renderChordEntry();
+  $$('.wizard-step').forEach(el => el.classList.remove('active'));
+  $('#step' + n).classList.add('active');
+  $$('.step-pill').forEach(p => {
+    const num = Number(p.dataset.pill);
+    p.classList.toggle('active', num === n);
+    p.classList.toggle('done', num < n);
+  });
+  $('#wizardSaveBtn').classList.toggle('hidden', n !== 3);
+  $('#editorBarTitle').textContent = (draft.id ? 'Edit song' : 'New song') + ' · ' + n + ' of 3';
+  window.scrollTo(0,0);
+  if (n === 3){
+    setTimeout(() => {
+      const first = document.querySelector('.chord-input');
+      if (first){ first.focus(); first.select(); }
+    }, 220);
+  }
+}
+
+function lineIsSection(line){
+  const t = line.trim();
+  return /^\[[^\]]+\]$/.test(t) && !isChordName(t.slice(1,-1));
+}
+
+function renderPlacement(){
+  const box = $('#placementLyrics');
+  const lines = draft.lyrics.split('\n');
+  box.innerHTML = lines.map((line, li) => {
+    if (!line.trim()) return '<div style="height:11px"></div>';
+    if (lineIsSection(line)) return `<div class="section-label placement">${esc(line.trim().slice(1,-1))}</div>`;
+    const tokens = tokensForLine(line);
+    return `<div class="placement-line">` + tokens.map((tok, ti) => {
+      if (tok.space) return '&nbsp;'.repeat(tok.text.length);
+      const key = 'l' + li + 't' + ti;
+      const marked = Object.prototype.hasOwnProperty.call(draft.marks, key);
+      return `<span class="tap-word${marked ? ' marked' : ''}" data-key="${key}">${esc(tok.text)}</span>`;
+    }).join('') + '</div>';
+  }).join('');
+  box.querySelectorAll('.tap-word').forEach(el => {
+    el.onclick = () => {
+      const key = el.dataset.key;
+      if (Object.prototype.hasOwnProperty.call(draft.marks, key)) delete draft.marks[key];
+      else draft.marks[key] = '';
+      if (navigator.vibrate) navigator.vibrate(8);
+      renderPlacement();
+    };
+  });
+  const count = Object.keys(draft.marks).length;
+  $('#markCount').textContent = count + (count === 1 ? ' chord marked' : ' chords marked');
+}
+
+function orderedMarkKeys(){
+  return Object.keys(draft.marks).sort((a, b) => {
+    const ma = a.match(/l(\d+)t(\d+)/), mb = b.match(/l(\d+)t(\d+)/);
+    return Number(ma[1]) - Number(mb[1]) || Number(ma[2]) - Number(mb[2]);
+  });
+}
+
+function renderChordEntry(){
+  const box = $('#entryLyrics');
+  const lines = draft.lyrics.split('\n');
+  if (!Object.keys(draft.marks).length){
+    box.innerHTML = '<div class="empty">No words are marked yet. Go back one step and tap where the chords change.</div>';
+    return;
+  }
+  box.innerHTML = lines.map((line, li) => {
+    if (!line.trim()) return '<div style="height:10px"></div>';
+    if (lineIsSection(line)) return `<div class="section-label placement">${esc(line.trim().slice(1,-1))}</div>`;
+    const tokens = tokensForLine(line);
+    return `<div class="entry-line">` + tokens.map((tok, ti) => {
+      if (tok.space) return `<span class="entry-space">${'&nbsp;'.repeat(tok.text.length)}</span>`;
+      const key = 'l' + li + 't' + ti;
+      const marked = Object.prototype.hasOwnProperty.call(draft.marks, key);
+      const value = marked ? draft.marks[key] : '';
+      return `<span class="entry-unit${marked ? ' marked' : ''}">` +
+        (marked
+          ? `<input class="chord-input" data-key="${key}" value="${esc(value)}" placeholder="—" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="next">`
+          : `<span class="chord-slot"></span>`) +
+        `<span class="entry-lyric">${esc(tok.text)}</span></span>`;
+    }).join('') + '</div>';
+  }).join('');
+
+  const inputs = [...box.querySelectorAll('.chord-input')];
+  inputs.forEach((input, idx) => {
+    input.addEventListener('input', () => { draft.marks[input.dataset.key] = input.value; });
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter'){
+        e.preventDefault();
+        if (idx < inputs.length - 1){ inputs[idx + 1].focus(); inputs[idx + 1].select(); }
+        else input.blur();
+      }
+    });
+  });
+}
+
+function buildChordPro(){
+  const lines = draft.lyrics.split('\n');
+  return lines.map((line, li) => {
+    if (lineIsSection(line)) return line.trim();
+    const tokens = tokensForLine(line);
+    let out = '';
+    tokens.forEach((tok, ti) => {
+      if (tok.space){ out += tok.text; return; }
+      const key = 'l' + li + 't' + ti;
+      if (Object.prototype.hasOwnProperty.call(draft.marks, key) && draft.marks[key].trim()){
+        out += '[' + draft.marks[key].trim() + ']';
+      }
+      out += tok.text;
+    });
+    return out;
+  }).join('\n');
+}
+
+function saveWizard(){
+  collectDetails();
+  if (!draft.title){ toast('Please add a title'); goStep(1); $('#fTitle').focus(); return; }
+  const data = {
+    title: draft.title,
+    artist: draft.artist,
+    key: draft.key,
+    tempo: draft.tempo,
+    content: buildChordPro()
+  };
+  if (currentId){
+    const song = currentSong();
+    if (song) Object.assign(song, data);
+  } else {
+    const song = {id: uid(), ...data};
+    songs.unshift(song);
+    currentId = song.id;
+  }
+  save();
+  renderLibrary();
+  toast('Saved');
+  openSong(currentId);
+}
+
+function resetTranspose(){ transpose = 0; renderLyrics(); }
+function changeFont(delta){
+  fontSize = Math.min(28, Math.max(14, fontSize + delta));
+  localStorage.setItem('bandbook.font', fontSize);
+  renderLyrics();
+}
+function toggleScroll(){
+  if (scrollTimer){ stopScroll(); return; }
+  $('#scrollBtn').classList.add('active');
+  $('#scrollLabel').textContent = 'Pause';
+  let last = performance.now();
+  function step(now){
+    const dt = Math.min(50, now - last); last = now;
+    window.scrollBy(0, scrollSpeed * dt / 16.67);
+    const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+    if (atBottom){ stopScroll(); return; }
+    scrollTimer = requestAnimationFrame(step);
+  }
+  scrollTimer = requestAnimationFrame(step);
+}
+function stopScroll(){
+  if (scrollTimer) cancelAnimationFrame(scrollTimer);
+  scrollTimer = null;
+  $('#scrollBtn')?.classList.remove('active');
+  if ($('#scrollLabel')) $('#scrollLabel').textContent = 'Scroll';
+}
+
+function openMenu(){ $('#menuBackdrop')?.classList.add('open'); $('#sheetBackdrop').classList.add('open'); $('#menuSheet').classList.add('open'); }
+function closeMenu(){ $('#sheetBackdrop').classList.remove('open'); $('#menuSheet').classList.remove('open'); }
+
+function exportSongs(){
+  const blob = new Blob([JSON.stringify(songs, null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'band-book-' + new Date().toISOString().slice(0,10) + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  closeMenu();
+  toast('Backup exported');
+}
+function importSongs(file){
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const data = JSON.parse(reader.result);
+      if (!Array.isArray(data)) throw new Error();
+      if (!confirm('Import ' + data.length + ' songs? This will replace your current songbook.')) return;
+      songs = data.filter(s => s && s.title).map(s => ({id:s.id || uid(), title:s.title, artist:s.artist || '', key:s.key || '', tempo:s.tempo || '', content:s.content || ''}));
+      save(); renderLibrary(); closeMenu(); toast('Songbook imported');
+    } catch(e){ toast('That file is not a valid songbook'); }
+  };
+  reader.readAsText(file);
+}
+
+$('#search').addEventListener('input', renderLibrary);
+$('#addBtn').onclick = () => openEditor(true);
+$('#menuBtn').onclick = openMenu;
+$('#sheetBackdrop').onclick = closeMenu;
+$('#editBtn').onclick = () => openEditor(false);
+$('#wizardSaveBtn').onclick = saveWizard;
+$('#toStep2').onclick = () => goStep(2);
+$('#toStep3').onclick = () => goStep(3);
+$('#saveSongBtn').onclick = saveWizard;
+$$('[data-step]').forEach(b => b.onclick = () => goStep(Number(b.dataset.step)));
+$('#deleteBtn').onclick = () => {
+  const s = currentSong();
+  if (!s) return;
+  if (confirm('Delete "' + s.title + '"?')){
+    songs = songs.filter(x => x.id !== s.id);
+    save(); renderLibrary(); show('library'); toast('Song deleted');
+  }
+};
+$$('[data-back]').forEach(b => b.onclick = () => {
+  if ($('#screen-editor').classList.contains('active')) show(currentId ? 'viewer' : 'library');
+  else show('library');
+});
+$('#transUp').onclick = () => { transpose = Math.min(11, transpose + 1); renderLyrics(); };
+$('#transDown').onclick = () => { transpose = Math.max(-11, transpose - 1); renderLyrics(); };
+$('#fontUp').onclick = () => changeFont(1);
+$('#fontDown').onclick = () => changeFont(-1);
+$('#scrollBtn').onclick = toggleScroll;
+$('#exportBtn').onclick = exportSongs;
+$('#importBtn').onclick = () => $('#importFile').click();
+$('#importFile').onchange = e => { if (e.target.files[0]) importSongs(e.target.files[0]); e.target.value = ''; };
+$('#themeBtn').onclick = () => {
+  const root = document.documentElement;
+  const dark = getComputedStyle(root).getPropertyValue('--bg').trim() === '#131211';
+  root.style.setProperty('--bg', dark ? '#f7f5f0' : '#131211');
+  root.style.setProperty('--surface', dark ? '#ffffff' : '#1d1c1a');
+  root.style.setProperty('--surface2', dark ? '#efede7' : '#292724');
+  root.style.setProperty('--text', dark ? '#191817' : '#f3f0e9');
+  root.style.setProperty('--muted', dark ? '#77736c' : '#a29d93');
+  root.style.setProperty('--line', dark ? '#e4e0d8' : '#33302c');
+  root.style.setProperty('--accent', dark ? '#c4552d' : '#f08a5d');
+  root.style.setProperty('--accent-soft', dark ? '#f6e5dc' : '#3a241b');
+  closeMenu();
+};
+$('#clearBtn').onclick = () => {
+  if (confirm('Delete every song? This cannot be undone.')){
+    songs = []; save(); renderLibrary(); closeMenu(); toast('Songbook cleared');
+  }
+};
+
+window.addEventListener('scroll', () => {
+  document.querySelectorAll('.topbar').forEach(t => t.classList.toggle('scrolled', window.scrollY > 6));
+}, {passive:true});
+
+renderLibrary();
+</script>
+</body>
+</html>
