@@ -144,7 +144,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v1.3</span>
+        <span class="version">v1.4</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="menuBtn" aria-label="Menu">⋯</button>
@@ -247,6 +247,7 @@
       <div class="wizard-step" id="step3">
         <h3 class="wizard-heading">Enter the chords</h3>
         <p class="wizard-sub">Type a chord above each marked spot. Press <strong>Enter</strong> on the keyboard to jump straight to the next box.</p>
+        <p class="wizard-sub" style="margin-top:-14px">Number chords work too: in C, <strong>1</strong> becomes C, <strong>2</strong> becomes Dm, <strong>4m</strong> becomes Fm, and <strong>7</strong> becomes Bb7-5. They follow the song key.</p>
         <div class="entry-box" id="entryLyrics"></div>
         <div class="wizard-actions">
           <button class="secondary" data-step="2">Back</button>
@@ -589,6 +590,39 @@ function orderedMarkKeys(){
   });
 }
 
+const DEGREE_STEPS = {1:0, 2:2, 3:4, 4:5, 5:7, 6:9, 7:10};
+const DEGREE_QUALITY = {1:'', 2:'m', 3:'m', 4:'', 5:'', 6:'m', 7:'7-5'};
+function songKeyRoot(){
+  const m = ((draft && draft.key) || 'C').trim().match(/^([A-Ga-g])([#b]?)/);
+  if (!m) return null;
+  return m[1].toUpperCase() + (m[2] || '');
+}
+function prefersFlats(){
+  const key = ((draft && draft.key) || '').trim();
+  return /b/.test(key) || /^(F|Bb|Eb|Ab|Db|Gb)$/i.test(key);
+}
+function noteAtDegree(root, semitones, flat){
+  const idx = NOTE_INDEX[root];
+  if (idx === undefined) return root;
+  const names = flat ? FLATS : SHARPS;
+  return names[(idx + semitones + 120) % 12];
+}
+function convertNumberChord(value){
+  const text = String(value).trim();
+  const m = text.match(/^([1-7])(.*)$/);
+  if (!m) return value;
+  const degree = Number(m[1]);
+  let suffix = m[2];
+  const root = songKeyRoot();
+  if (!root || NOTE_INDEX[root] === undefined) return value;
+  if (degree === 7){
+    if (!suffix) suffix = '7-5';
+    return noteAtDegree(root, DEGREE_STEPS[7], true) + suffix;
+  }
+  if (!suffix) suffix = DEGREE_QUALITY[degree];
+  return noteAtDegree(root, DEGREE_STEPS[degree], prefersFlats()) + suffix;
+}
+
 function renderChordEntry(){
   const box = $('#entryLyrics');
   const lines = draft.lyrics.split('\n');
@@ -619,6 +653,11 @@ function renderChordEntry(){
     input.addEventListener('keydown', e => {
       if (e.key === 'Enter'){
         e.preventDefault();
+        const converted = convertNumberChord(input.value);
+        if (converted !== input.value){
+          input.value = converted;
+          draft.marks[input.dataset.key] = converted;
+        }
         if (idx < inputs.length - 1){ inputs[idx + 1].focus(); inputs[idx + 1].select(); }
         else input.blur();
       }
@@ -636,7 +675,7 @@ function buildChordPro(){
       if (tok.space){ out += tok.text; return; }
       const key = 'l' + li + 't' + ti;
       if (Object.prototype.hasOwnProperty.call(draft.marks, key) && draft.marks[key].trim()){
-        out += '[' + draft.marks[key].trim() + ']';
+        out += '[' + convertNumberChord(draft.marks[key]).trim() + ']';
       }
       out += tok.text;
     });
