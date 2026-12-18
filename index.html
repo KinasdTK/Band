@@ -135,6 +135,18 @@
   @media (max-width:420px){ .step-pill span.lbl{display:none} .step-pill{justify-content:center} }
   .brand{flex:1;min-width:0}
   .version{display:block;margin:0 0 1px 2px;font-size:10px;font-weight:750;letter-spacing:.1em;color:var(--muted)}
+
+  .section-row{display:flex;align-items:center;gap:8px;margin:22px 0 8px}
+  .section-row .section-label{margin:0;flex:1}
+  .mini-btn{padding:5px 9px;border-radius:8px;background:var(--surface2);color:var(--muted);font-size:11px;font-weight:750;border:1px solid transparent}
+  .mini-btn:active{transform:scale(.97)}
+  .mini-btn.copy{color:var(--accent);background:var(--accent-soft)}
+  .inst-box{background:var(--surface2);border:1px dashed var(--line);border-radius:14px;padding:12px;margin:2px 0 14px}
+  .inst-title{font-size:10px;font-weight:750;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 0 8px 2px}
+  .inst-row{display:flex;flex-wrap:wrap;gap:7px}
+  .inst-row .chord-input{width:58px;margin-bottom:0;background:var(--surface);border-color:var(--line)}
+  .inst-row .chord-input:focus{border-color:var(--accent);background:var(--accent-soft)}
+  .inst-tools{display:flex;gap:7px;margin-top:9px}
 </style>
 </head>
 <body>
@@ -144,7 +156,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v1.4</span>
+        <span class="version">v1.5</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="menuBtn" aria-label="Menu">⋯</button>
@@ -248,6 +260,7 @@
         <h3 class="wizard-heading">Enter the chords</h3>
         <p class="wizard-sub">Type a chord above each marked spot. Press <strong>Enter</strong> on the keyboard to jump straight to the next box.</p>
         <p class="wizard-sub" style="margin-top:-14px">Number chords work too: in C, <strong>1</strong> becomes C, <strong>2</strong> becomes Dm, <strong>4m</strong> becomes Fm, and <strong>7</strong> becomes Bb7-5. They follow the song key.</p>
+        <p class="wizard-sub" style="margin-top:-14px">For an intro, solo, or instrumental break, add a section label such as <strong>[Intro]</strong> on its own line in Step 1. It becomes a chords-only block here. Use <strong>Copy</strong> and <strong>Paste</strong> beside a section to reuse its chord pattern.</p>
         <div class="entry-box" id="entryLyrics"></div>
         <div class="wizard-actions">
           <button class="secondary" data-step="2">Back</button>
@@ -499,7 +512,8 @@ function openEditor(isNew){
     lyrics: parsed.lyrics,
     originalLyrics: parsed.lyrics,
     chordMap: parsed.chordMap,
-    marks: song ? marksFromStored(parsed.lyrics, parsed.chordMap) : {}
+    marks: song ? marksFromStored(parsed.lyrics, parsed.chordMap) : {},
+    instrumentals: {}
   };
   $('#fTitle').value = draft.title;
   $('#fArtist').value = draft.artist;
@@ -623,18 +637,137 @@ function convertNumberChord(value){
   return noteAtDegree(root, DEGREE_STEPS[degree], prefersFlats()) + suffix;
 }
 
+let sectionClipboard = null;
+
+function sectionBounds(labelLine){
+  const lines = draft.lyrics.split('\n');
+  let end = lines.length;
+  for (let j = labelLine + 1; j < lines.length; j++){
+    if (lineIsSection(lines[j])){ end = j; break; }
+  }
+  return {start: labelLine + 1, end};
+}
+
+function isInstrumentalSection(labelLine){
+  const lines = draft.lyrics.split('\n');
+  const {start, end} = sectionBounds(labelLine);
+  for (let j = start; j < end; j++){
+    if (lines[j].trim()) return false;
+  }
+  return true;
+}
+
+function ensureInstrumental(labelLine){
+  if (!draft.instrumentals) draft.instrumentals = {};
+  if (!Array.isArray(draft.instrumentals[labelLine]) || !draft.instrumentals[labelLine].length){
+    draft.instrumentals[labelLine] = ['', '', '', ''];
+  }
+}
+
+function sectionChordData(labelLine){
+  if (isInstrumentalSection(labelLine)){
+    ensureInstrumental(labelLine);
+    return {type: 'inst', chords: [...draft.instrumentals[labelLine]]};
+  }
+  const lines = draft.lyrics.split('\n');
+  const {start, end} = sectionBounds(labelLine);
+  const chords = [];
+  let slot = 0;
+  for (let li = start; li < end; li++){
+    const tokens = tokensForLine(lines[li]);
+    tokens.forEach((tok, ti) => {
+      if (tok.space) return;
+      const key = 'l' + li + 't' + ti;
+      if (Object.prototype.hasOwnProperty.call(draft.marks, key) && draft.marks[key].trim()){
+        chords.push({slot, chord: draft.marks[key]});
+      }
+      slot++;
+    });
+  }
+  return {type: 'lyric', chords};
+}
+
+function copySection(labelLine){
+  sectionClipboard = sectionChordData(labelLine);
+  const count = sectionClipboard.chords.filter(c => (typeof c === 'string' ? c.trim() : c.chord.trim())).length;
+  toast(count ? 'Copied ' + count + ' chords' : 'That section has no chords yet');
+}
+
+function pasteSection(labelLine){
+  if (!sectionClipboard){ toast('Copy a section first'); return; }
+  const sourceValues = sectionClipboard.chords.map(c => typeof c === 'string' ? c : c.chord).filter(c => c && c.trim());
+  if (!sourceValues.length){ toast('Nothing to paste'); return; }
+  if (isInstrumentalSection(labelLine)){
+    ensureInstrumental(labelLine);
+    draft.instrumentals[labelLine] = sourceValues.slice();
+    while (draft.instrumentals[labelLine].length < 4) draft.instrumentals[labelLine].push('');
+    renderChordEntry();
+    toast('Pasted ' + sourceValues.length + ' chords');
+    return;
+  }
+
+  const lines = draft.lyrics.split('\n');
+  const {start, end} = sectionBounds(labelLine);
+  let slot = 0, used = 0;
+  const bySlot = new Map();
+  if (sectionClipboard.type === 'lyric'){
+    sectionClipboard.chords.forEach(item => bySlot.set(item.slot, item.chord));
+  }
+  for (let li = start; li < end; li++){
+    const tokens = tokensForLine(lines[li]);
+    tokens.forEach((tok, ti) => {
+      if (tok.space) return;
+      const key = 'l' + li + 't' + ti;
+      if (sectionClipboard.type === 'lyric'){
+        if (bySlot.has(slot)){ draft.marks[key] = bySlot.get(slot); used++; }
+      } else if (used < sourceValues.length){
+        draft.marks[key] = sourceValues[used];
+        used++;
+      }
+      slot++;
+    });
+  }
+  if (!used){ toast('That section has no words to paste onto'); return; }
+  renderChordEntry();
+  toast('Pasted ' + used + ' chords');
+}
+
+function instrumentalHTML(labelLine){
+  ensureInstrumental(labelLine);
+  const chords = draft.instrumentals[labelLine];
+  return `<div class="inst-box">
+    <div class="inst-title">Chords only</div>
+    <div class="inst-row">` + chords.map((value, ci) =>
+      `<input class="chord-input" data-inst="${labelLine}" data-ci="${ci}" value="${esc(value)}" placeholder="—" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="next">`
+    ).join('') + `</div>
+    <div class="inst-tools">
+      <button class="mini-btn copy" data-add-inst="${labelLine}">+ Add chord</button>
+      <button class="mini-btn" data-remove-inst="${labelLine}">− Remove last</button>
+    </div>
+  </div>`;
+}
+
 function renderChordEntry(){
   const box = $('#entryLyrics');
   const lines = draft.lyrics.split('\n');
-  if (!Object.keys(draft.marks).length){
+  const hasInst = lines.some((line, li) => lineIsSection(line) && isInstrumentalSection(li));
+  if (!Object.keys(draft.marks).length && !hasInst){
     box.innerHTML = '<div class="empty">No words are marked yet. Go back one step and tap where the chords change.</div>';
     return;
   }
-  box.innerHTML = lines.map((line, li) => {
-    if (!line.trim()) return '<div style="height:10px"></div>';
-    if (lineIsSection(line)) return `<div class="section-label placement">${esc(line.trim().slice(1,-1))}</div>`;
+  const chunks = [];
+  lines.forEach((line, li) => {
+    if (!line.trim()){ chunks.push('<div style="height:10px"></div>'); return; }
+    if (lineIsSection(line)){
+      const label = line.trim().slice(1,-1);
+      chunks.push(`<div class="section-row"><div class="section-label placement">${esc(label)}</div>
+        <button class="mini-btn copy" data-copy="${li}">Copy</button>
+        <button class="mini-btn" data-paste="${li}">Paste</button></div>`);
+      if (isInstrumentalSection(li)) chunks.push(instrumentalHTML(li));
+      return;
+    }
     const tokens = tokensForLine(line);
-    return `<div class="entry-line">` + tokens.map((tok, ti) => {
+    chunks.push(`<div class="entry-line">` + tokens.map((tok, ti) => {
       if (tok.space) return `<span class="entry-space">${'&nbsp;'.repeat(tok.text.length)}</span>`;
       const key = 'l' + li + 't' + ti;
       const marked = Object.prototype.hasOwnProperty.call(draft.marks, key);
@@ -644,43 +777,84 @@ function renderChordEntry(){
           ? `<input class="chord-input" data-key="${key}" value="${esc(value)}" placeholder="—" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="next">`
           : `<span class="chord-slot"></span>`) +
         `<span class="entry-lyric">${esc(tok.text)}</span></span>`;
-    }).join('') + '</div>';
-  }).join('');
+    }).join('') + '</div>');
+  });
+  box.innerHTML = chunks.join('');
 
   const inputs = [...box.querySelectorAll('.chord-input')];
   inputs.forEach((input, idx) => {
-    input.addEventListener('input', () => { draft.marks[input.dataset.key] = input.value; });
+    input.addEventListener('input', () => {
+      if (input.dataset.inst !== undefined){
+        ensureInstrumental(Number(input.dataset.inst));
+        draft.instrumentals[Number(input.dataset.inst)][Number(input.dataset.ci)] = input.value;
+      } else {
+        draft.marks[input.dataset.key] = input.value;
+      }
+    });
     input.addEventListener('keydown', e => {
       if (e.key === 'Enter'){
         e.preventDefault();
         const converted = convertNumberChord(input.value);
         if (converted !== input.value){
           input.value = converted;
-          draft.marks[input.dataset.key] = converted;
+          if (input.dataset.inst !== undefined){
+            draft.instrumentals[Number(input.dataset.inst)][Number(input.dataset.ci)] = converted;
+          } else {
+            draft.marks[input.dataset.key] = converted;
+          }
         }
         if (idx < inputs.length - 1){ inputs[idx + 1].focus(); inputs[idx + 1].select(); }
         else input.blur();
       }
     });
   });
+
+  box.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copySection(Number(b.dataset.copy)));
+  box.querySelectorAll('[data-paste]').forEach(b => b.onclick = () => pasteSection(Number(b.dataset.paste)));
+  box.querySelectorAll('[data-add-inst]').forEach(b => b.onclick = () => {
+    const li = Number(b.dataset.addInst);
+    ensureInstrumental(li);
+    draft.instrumentals[li].push('');
+    renderChordEntry();
+    const all = [...box.querySelectorAll(`.chord-input[data-inst="${li}"]`)];
+    if (all.length){ all[all.length - 1].focus(); }
+  });
+  box.querySelectorAll('[data-remove-inst]').forEach(b => b.onclick = () => {
+    const li = Number(b.dataset.removeInst);
+    ensureInstrumental(li);
+    if (draft.instrumentals[li].length > 1) draft.instrumentals[li].pop();
+    renderChordEntry();
+  });
 }
 
 function buildChordPro(){
   const lines = draft.lyrics.split('\n');
-  return lines.map((line, li) => {
-    if (lineIsSection(line)) return line.trim();
+  const out = [];
+  lines.forEach((line, li) => {
+    if (lineIsSection(line)){
+      out.push(line.trim());
+      if (isInstrumentalSection(li)){
+        ensureInstrumental(li);
+        const chords = draft.instrumentals[li].map(c => c.trim()).filter(Boolean);
+        if (chords.length){
+          out.push(chords.map(c => '[' + convertNumberChord(c).trim() + ']').join('  '));
+        }
+      }
+      return;
+    }
     const tokens = tokensForLine(line);
-    let out = '';
+    let result = '';
     tokens.forEach((tok, ti) => {
-      if (tok.space){ out += tok.text; return; }
+      if (tok.space){ result += tok.text; return; }
       const key = 'l' + li + 't' + ti;
       if (Object.prototype.hasOwnProperty.call(draft.marks, key) && draft.marks[key].trim()){
-        out += '[' + convertNumberChord(draft.marks[key]).trim() + ']';
+        result += '[' + convertNumberChord(draft.marks[key]).trim() + ']';
       }
-      out += tok.text;
+      result += tok.text;
     });
-    return out;
-  }).join('\n');
+    out.push(result);
+  });
+  return out.join('\n');
 }
 
 function saveWizard(){
