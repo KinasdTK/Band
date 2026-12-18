@@ -104,7 +104,7 @@
 
   /* Wizard */
   .step-track{display:flex;align-items:center;gap:8px;margin:2px 0 24px}
-  .step-pill{flex:1;display:flex;align-items:center;gap:7px;padding:8px 10px;border-radius:11px;background:var(--surface);border:1px solid var(--line);color:var(--muted);font-size:11px;font-weight:700}
+  .step-pill{flex:1;cursor:pointer;display:flex;align-items:center;gap:7px;padding:8px 10px;border-radius:11px;background:var(--surface);border:1px solid var(--line);color:var(--muted);font-size:11px;font-weight:700}
   .step-pill .num{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:var(--surface2);font-size:10px;flex:none}
   .step-pill.active{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
   .step-pill.active .num{background:var(--accent);color:#fff}
@@ -155,6 +155,12 @@
   .insert-section-box .insert-heading{font-size:10px;font-weight:750;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 0 8px 2px}
   .insert-position{width:100%;padding:10px 11px;border-radius:9px;border:1px solid var(--line);background:var(--bg);font-size:13px;margin-bottom:9px;outline:none}
   .insert-position:focus{border-color:var(--accent)}
+
+  .fast-toggle{width:100%;padding:11px 13px;border-radius:12px;background:var(--accent-soft);color:var(--accent);font-size:13px;font-weight:750;margin:0 0 16px;text-align:left}
+  .fast-panel{background:var(--surface);border:1px solid var(--accent);border-radius:14px;padding:13px;margin:0 0 20px;box-shadow:var(--shadow)}
+  .fast-panel textarea{min-height:180px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;line-height:1.55}
+  .fast-actions{display:grid;grid-template-columns:auto 1fr;gap:8px;margin-top:9px}
+  .fast-actions .primary{padding:12px}
 </style>
 </head>
 <body>
@@ -164,7 +170,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v1.6</span>
+        <span class="version">v1.8</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="menuBtn" aria-label="Menu">⋯</button>
@@ -226,6 +232,14 @@
       </div>
 
       <div class="wizard-step active" id="step1">
+        <button type="button" class="fast-toggle" id="fastToggle">⚡ Fast input — paste song details and lyrics</button>
+        <div class="fast-panel hidden" id="fastPanel">
+          <textarea id="fastText" class="textarea" placeholder="Paste the block here, for example:&#10;&#10;Title: 揀睇誌&#10;Artist: ...&#10;Key: F&#10;Tempo: 177&#10;Lyrics:&#10;[Intro]&#10;..."></textarea>
+          <div class="fast-actions">
+            <button type="button" class="secondary" id="fastCancel">Cancel</button>
+            <button type="button" class="primary" id="fastFill">Fill fields</button>
+          </div>
+        </div>
         <div class="field">
           <label class="label" for="fTitle">Title</label>
           <input id="fTitle" class="input" placeholder="Song title" autocomplete="off">
@@ -523,6 +537,35 @@ function marksFromStored(lyrics, chordMap){
     });
   });
   return marks;
+}
+
+function parseFastInput(text){
+  const lines = text.replace(/\r/g, '').split('\n');
+  const data = {title:'', artist:'', key:'', tempo:'', lyrics:''};
+  let lyricsAt = -1;
+  for (let i = 0; i < lines.length; i++){
+    const raw = lines[i].replace(/\*\*/g, '').replace(/^```.*$/, '');
+    const m = raw.match(/^\s*[-–—*]?\s*(title|song|artist|key|tempo|bpm|lyrics)\s*[:\-]\s*(.*)$/i);
+    if (!m) continue;
+    const field = m[1].toLowerCase();
+    const value = m[2].trim();
+    if (field === 'lyrics'){ lyricsAt = i + 1; break; }
+    if (field === 'title' || field === 'song') data.title = value;
+    else if (field === 'artist') data.artist = value;
+    else if (field === 'key') data.key = value;
+    else if (field === 'tempo' || field === 'bpm') data.tempo = value.replace(/[^\d.]/g, '');
+  }
+  if (lyricsAt >= 0){
+    data.lyrics = lines.slice(lyricsAt).join('\n').replace(/```\s*$/,'').trim();
+  } else {
+    const sep = lines.findIndex(l => /^\s*[-—]{3,}\s*$/.test(l));
+    if (sep >= 0) data.lyrics = lines.slice(sep + 1).join('\n').trim();
+  }
+  if (data.lyrics){
+    const parsed = parseStoredContent(data.lyrics);
+    data.lyrics = parsed.lyrics;
+  }
+  return data;
 }
 
 function openEditor(isNew){
@@ -1040,8 +1083,22 @@ $('#toStep2').onclick = () => goStep(2);
 $('#toStep3').onclick = () => goStep(3);
 $('#saveSongBtn').onclick = saveWizard;
 $$('[data-step]').forEach(b => b.onclick = () => goStep(Number(b.dataset.step)));
+$$('.step-pill').forEach(p => p.onclick = () => goStep(Number(p.dataset.pill)));
 $$('[data-lyric-section]').forEach(b => b.onclick = () => insertSectionAtCursor(b.dataset.lyricSection));
 $$('[data-ins-type]').forEach(b => b.onclick = () => addInstrumentalSection(b.dataset.insType, $('#instPosition').value));
+$('#fastToggle').onclick = () => $('#fastPanel').classList.toggle('hidden');
+$('#fastCancel').onclick = () => $('#fastPanel').classList.add('hidden');
+$('#fastFill').onclick = () => {
+  const data = parseFastInput($('#fastText').value);
+  if (!data.title && !data.lyrics){ toast('Could not find song details'); return; }
+  if (data.title) $('#fTitle').value = data.title;
+  if (data.artist) $('#fArtist').value = data.artist;
+  if (data.key) $('#fKey').value = data.key;
+  if (data.tempo) $('#fTempo').value = data.tempo;
+  if (data.lyrics) $('#fLyrics').value = data.lyrics;
+  $('#fastPanel').classList.add('hidden');
+  toast('Fields filled');
+};
 $('#deleteBtn').onclick = () => {
   const s = currentSong();
   if (!s) return;
