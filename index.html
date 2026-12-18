@@ -147,6 +147,14 @@
   .inst-row .chord-input{width:58px;margin-bottom:0;background:var(--surface);border-color:var(--line)}
   .inst-row .chord-input:focus{border-color:var(--accent);background:var(--accent-soft)}
   .inst-tools{display:flex;gap:7px;margin-top:9px}
+
+  .insert-chips{display:flex;flex-wrap:wrap;gap:7px}
+  .insert-chips button{padding:8px 11px;border-radius:9px;background:var(--surface);border:1px solid var(--line);font-size:12px;font-weight:700;color:var(--muted)}
+  .insert-chips button:active{background:var(--accent-soft);color:var(--accent)}
+  .insert-section-box{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;margin:0 0 16px;box-shadow:var(--shadow)}
+  .insert-section-box .insert-heading{font-size:10px;font-weight:750;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 0 8px 2px}
+  .insert-position{width:100%;padding:10px 11px;border-radius:9px;border:1px solid var(--line);background:var(--bg);font-size:13px;margin-bottom:9px;outline:none}
+  .insert-position:focus{border-color:var(--accent)}
 </style>
 </head>
 <body>
@@ -156,7 +164,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v1.5</span>
+        <span class="version">v1.6</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="menuBtn" aria-label="Menu">⋯</button>
@@ -238,6 +246,14 @@
         </div>
         <div class="field">
           <label class="label" for="fLyrics">Lyrics</label>
+          <div class="insert-chips" style="margin-bottom:9px">
+            <button type="button" data-lyric-section="Intro">+ Intro</button>
+            <button type="button" data-lyric-section="Verse">+ Verse</button>
+            <button type="button" data-lyric-section="Chorus">+ Chorus</button>
+            <button type="button" data-lyric-section="Bridge">+ Bridge</button>
+            <button type="button" data-lyric-section="Solo">+ Solo</button>
+            <button type="button" data-lyric-section="Outro">+ Outro</button>
+          </div>
           <textarea id="fLyrics" class="textarea" placeholder="Type or paste the lyrics here.&#10;&#10;Leave a blank line between verses.&#10;Section labels like [Verse 1] or [Chorus] are optional."></textarea>
           <p class="hint">No chords yet. You'll tap the exact word or character where each chord changes in the next step.</p>
         </div>
@@ -261,6 +277,16 @@
         <p class="wizard-sub">Type a chord above each marked spot. Press <strong>Enter</strong> on the keyboard to jump straight to the next box.</p>
         <p class="wizard-sub" style="margin-top:-14px">Number chords work too: in C, <strong>1</strong> becomes C, <strong>2</strong> becomes Dm, <strong>4m</strong> becomes Fm, and <strong>7</strong> becomes Bb7-5. They follow the song key.</p>
         <p class="wizard-sub" style="margin-top:-14px">For an intro, solo, or instrumental break, add a section label such as <strong>[Intro]</strong> on its own line in Step 1. It becomes a chords-only block here. Use <strong>Copy</strong> and <strong>Paste</strong> beside a section to reuse its chord pattern.</p>
+        <div class="insert-section-box">
+          <div class="insert-heading">Insert chords-only section</div>
+          <select id="instPosition" class="insert-position"></select>
+          <div class="insert-chips">
+            <button type="button" data-ins-type="Intro">Intro</button>
+            <button type="button" data-ins-type="Outro">Outro</button>
+            <button type="button" data-ins-type="Bridge">Bridge</button>
+            <button type="button" data-ins-type="Solo">Solo</button>
+          </div>
+        </div>
         <div class="entry-box" id="entryLyrics"></div>
         <div class="wizard-actions">
           <button class="secondary" data-step="2">Back</button>
@@ -747,7 +773,76 @@ function instrumentalHTML(labelLine){
   </div>`;
 }
 
+function remapDraftLines(at, count){
+  const remap = obj => {
+    const out = {};
+    Object.keys(obj).forEach(key => {
+      const m = key.match(/^l(\d+)t(\d+)$/);
+      if (!m) return;
+      const li = Number(m[1]);
+      out['l' + (li >= at ? li + count : li) + 't' + m[2]] = obj[key];
+    });
+    return out;
+  };
+  draft.marks = remap(draft.marks);
+  const inst = {};
+  Object.keys(draft.instrumentals || {}).forEach(key => {
+    const li = Number(key);
+    inst[li >= at ? li + count : li] = draft.instrumentals[key];
+  });
+  draft.instrumentals = inst;
+}
+
+function addInstrumentalSection(label, position){
+  const lines = draft.lyrics.split('\n');
+  let at = lines.length, before = ['', '[' + label + ']'];
+  if (position === 'start'){
+    at = 0;
+    before = ['[' + label + ']', ''];
+    const firstText = lines.findIndex(l => l.trim());
+    if (firstText >= 0 && !lineIsSection(lines[firstText])) before.push('[Verse]');
+  }
+  else if (position && position.startsWith('after_')){
+    const li = Number(position.slice(6));
+    at = sectionBounds(li).end;
+    before = ['[' + label + ']', ''];
+  }
+  if (position === 'end' && lines[lines.length - 1] !== '') before = ['', '[' + label + ']'];
+  remapDraftLines(at, before.length);
+  lines.splice(at, 0, ...before);
+  draft.lyrics = lines.join('\n');
+  renderChordEntry();
+  toast(label + ' section added');
+}
+
+function refreshInsertPositions(){
+  const select = $('#instPosition');
+  if (!select) return;
+  const previous = select.value;
+  const lines = draft.lyrics.split('\n');
+  let html = '<option value="start">At the beginning</option>';
+  lines.forEach((line, li) => {
+    if (lineIsSection(line)){
+      html += `<option value="after_${li}">After ${esc(line.trim())}</option>`;
+    }
+  });
+  html += '<option value="end">At the end</option>';
+  select.innerHTML = html;
+  if ([...select.options].some(o => o.value === previous)) select.value = previous;
+}
+
+function insertSectionAtCursor(label){
+  const ta = $('#fLyrics');
+  const start = ta.selectionStart ?? ta.value.length;
+  const end = ta.selectionEnd ?? start;
+  const needsBreak = start > 0 && ta.value[start - 1] !== '\n';
+  const text = (needsBreak ? '\n' : '') + '[' + label + ']\n';
+  ta.setRangeText(text, start, end, 'end');
+  ta.focus();
+}
+
 function renderChordEntry(){
+  refreshInsertPositions();
   const box = $('#entryLyrics');
   const lines = draft.lyrics.split('\n');
   const hasInst = lines.some((line, li) => lineIsSection(line) && isInstrumentalSection(li));
@@ -945,6 +1040,8 @@ $('#toStep2').onclick = () => goStep(2);
 $('#toStep3').onclick = () => goStep(3);
 $('#saveSongBtn').onclick = saveWizard;
 $$('[data-step]').forEach(b => b.onclick = () => goStep(Number(b.dataset.step)));
+$$('[data-lyric-section]').forEach(b => b.onclick = () => insertSectionAtCursor(b.dataset.lyricSection));
+$$('[data-ins-type]').forEach(b => b.onclick = () => addInstrumentalSection(b.dataset.insType, $('#instPosition').value));
 $('#deleteBtn').onclick = () => {
   const s = currentSong();
   if (!s) return;
