@@ -63,7 +63,7 @@
   .line{margin:0 0 14px;min-height:1em;white-space:pre-wrap}
   .chord-line{display:flex;flex-wrap:wrap;align-items:flex-end;margin-bottom:16px;row-gap:8px}
   .chord-token{display:inline-flex;flex-direction:column;white-space:pre;min-width:0}
-  .chord{font-size:.63em;font-weight:750;color:var(--accent);line-height:1.15;letter-spacing:.01em;margin-bottom:1px}
+  .chord{font-size:15px;font-weight:750;color:var(--accent);line-height:1.15;letter-spacing:.01em;margin-bottom:1px}
   .lyric{white-space:pre}
   .section-label{font-size:.65em;font-weight:750;color:var(--muted);letter-spacing:.12em;text-transform:uppercase;margin:24px 0 10px}
   .toolbar{position:fixed;left:0;right:0;bottom:0;z-index:40;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-top:1px solid var(--line)}
@@ -180,7 +180,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v2.0</span>
+        <span class="version">v2.2</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="menuBtn" aria-label="Menu">⋯</button>
@@ -958,6 +958,17 @@ function renderChordEntry(){
         draft.instrumentals[Number(input.dataset.inst)][Number(input.dataset.ci)] = input.value;
       } else {
         draft.marks[input.dataset.key] = input.value;
+      }
+    });
+    input.addEventListener('blur', () => {
+      const converted = convertNumberChord(input.value);
+      if (converted !== input.value){
+        input.value = converted;
+        if (input.dataset.inst !== undefined){
+          draft.instrumentals[Number(input.dataset.inst)][Number(input.dataset.ci)] = converted;
+        } else {
+          draft.marks[input.dataset.key] = converted;
+        }
       }
     });
     input.addEventListener('keydown', e => {
