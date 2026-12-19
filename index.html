@@ -183,6 +183,11 @@
   .key-sheet .key-row{display:flex;gap:8px}
   .key-sheet .key-row button{flex:1}
   .key-sheet button.on{background:var(--accent);color:#fff}
+  .mark-toolbar{position:sticky;top:60px;z-index:15;display:flex;align-items:center;gap:8px;background:var(--bg);padding:8px 0;margin:0 0 10px;border-bottom:1px solid var(--line)}
+  .mark-toolbar .mt-label{flex:1;font-size:11px;font-weight:750;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  .mark-toolbar button{min-width:46px;padding:9px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--line);font-size:15px;font-weight:700;color:var(--text)}
+  .mark-toolbar button:active{background:var(--accent-soft);color:var(--accent)}
+  .mark-toolbar button.danger{color:#c0392b;font-size:13px}
 </style>
 </head>
 <body>
@@ -192,7 +197,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v2.8</span>
+        <span class="version">v3.2</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="menuBtn" aria-label="Menu">⋯</button>
@@ -327,6 +332,12 @@
             <button type="button" data-ins-key="1">Key change</button>
           </div>
         </div>
+        <div class="mark-toolbar" id="markToolbar">
+          <span class="mt-label">Marked word</span>
+          <button type="button" id="markLeft" aria-label="Move marked word left">◀</button>
+          <button type="button" id="markRight" aria-label="Move marked word right">▶</button>
+          <button type="button" id="markDel" class="danger">Delete</button>
+        </div>
         <div class="entry-box" id="entryLyrics"></div>
         <div class="wizard-actions">
           <button class="secondary" data-step="2">Back</button>
@@ -345,7 +356,6 @@
     <button id="exportBtn">Export songbook (.json)</button>
     <button id="importBtn">Import songbook</button>
     <button id="themeBtn">Toggle light / dark</button>
-    <button class="destructive" id="clearBtn">Delete all songs</button>
   </div>
 </div>
 <input type="file" id="importFile" accept=".json,application/json" class="hidden">
@@ -573,7 +583,7 @@ function renderLyrics(){
       out.push(`<div class="key-change">↑ Key change: ${esc(keyVal)}</div>`);
       return;
     }
-    if (/^\[[^\]]+\]$/.test(line.trim()) && !/[A-G](#|b)?(m|maj|min|sus|dim|aug|add|\d|\/|$)/.test(line.trim().slice(1,-1))){
+    if (/^\[[^\]]+\]$/.test(line.trim()) && !/[A-G](#|b)?(m|maj|min|sus|dim|aug|add|\d|\/|$)/.test(line.trim().slice(1,-1)) && !isChordName(line.trim().slice(1,-1))){
       out.push(`<div class="section-label">${esc(line.trim().slice(1,-1))}</div>`);
       return;
     }
@@ -608,7 +618,7 @@ function renderLyrics(){
 }
 
 let draft = null;
-const CHORD_NAME_RE = /^[A-G][#b]?(?:maj|min|dim|aug|sus|add|m|M|[0-9]|[#b+\-°ø()])*(\/[A-G][#b]?)?$/;
+const CHORD_NAME_RE = /^(?:\?+|[A-G][#b]?(?:maj|min|dim|aug|sus|add|m|M|[0-9]|[#b+\-°ø()?])*(\/[A-G][#b]?)?)$/;
 function isChordName(c){ return CHORD_NAME_RE.test(c.trim()); }
 
 function parseStoredContent(content){
@@ -885,14 +895,16 @@ function sectionChordData(labelLine){
   const lines = draft.lyrics.split('\n');
   const {start, end} = sectionBounds(labelLine);
   const chords = [];
-  let slot = 0;
+  let row = -1;
   for (let li = start; li < end; li++){
-    const tokens = tokensForLine(lines[li]);
-    tokens.forEach((tok, ti) => {
+    if (!lines[li].trim() || keyLineValue(lines[li])) continue;
+    row++;
+    let slot = 0;
+    tokensForLine(lines[li]).forEach((tok, ti) => {
       if (tok.space) return;
       const key = 'l' + li + 't' + ti;
       if (Object.prototype.hasOwnProperty.call(draft.marks, key) && draft.marks[key].trim()){
-        chords.push({slot, chord: draft.marks[key]});
+        chords.push({row, slot, chord: draft.marks[key]});
       }
       slot++;
     });
@@ -935,24 +947,40 @@ function pasteSection(labelLine){
 
   const lines = draft.lyrics.split('\n');
   const {start, end} = sectionBounds(labelLine);
-  let slot = 0, used = 0;
-  const bySlot = new Map();
-  if (sectionClipboard.type === 'lyric'){
-    sectionClipboard.chords.forEach(item => bySlot.set(item.slot, item.chord));
-  }
+  let used = 0;
+  const rows = [];
   for (let li = start; li < end; li++){
-    const tokens = tokensForLine(lines[li]);
-    tokens.forEach((tok, ti) => {
-      if (tok.space) return;
-      const key = 'l' + li + 't' + ti;
-      if (sectionClipboard.type === 'lyric'){
-        if (bySlot.has(slot)){ draft.marks[key] = bySlot.get(slot); used++; }
-      } else if (used < sourceValues.length){
-        draft.marks[key] = sourceValues[used];
-        used++;
-      }
-      slot++;
-    });
+    if (!lines[li].trim() || keyLineValue(lines[li])) continue;
+    const words = [];
+    tokensForLine(lines[li]).forEach((tok, ti) => { if (!tok.space) words.push('l' + li + 't' + ti); });
+    if (words.length) rows.push(words);
+  }
+  if (rows.length){
+    if (sectionClipboard.type === 'lyric'){
+      const perRow = rows.map(() => []);
+      sectionClipboard.chords.forEach(item => {
+        const over = item.row >= rows.length;
+        const r = over ? rows.length - 1 : item.row;
+        perRow[r].push({slot: over ? 1000 * (item.row - r) + item.slot : item.slot, chord: item.chord});
+      });
+      perRow.forEach((items, r) => {
+        const n = rows[r].length;
+        items.sort((x, y) => x.slot - y.slot);
+        const pos = items.map(it => Math.min(it.slot, n - 1));
+        for (let i = pos.length - 2; i >= 0; i--){
+          if (pos[i] >= pos[i + 1]) pos[i] = pos[i + 1] - 1;
+        }
+        items.forEach((it, i) => {
+          if (pos[i] < 0) return;
+          draft.marks[rows[r][pos[i]]] = it.chord;
+          used++;
+        });
+      });
+    } else {
+      rows.flat().forEach(key => {
+        if (used < sourceValues.length){ draft.marks[key] = sourceValues[used]; used++; }
+      });
+    }
   }
   if (!used){ toast('That section has no words to paste onto'); return; }
   renderChordEntry();
@@ -1085,7 +1113,56 @@ function insertSectionAtCursor(label){
   ta.focus();
 }
 
+let selectedMarkKey = null;
+function markWordList(){
+  const lines = draft.lyrics.split('\n');
+  const list = [];
+  let group = 0;
+  lines.forEach((line, li) => {
+    if (keyLineValue(line) || lineIsSection(line)){ group++; return; }
+    if (!line.trim()) return;
+    tokensForLine(line).forEach((tok, ti) => {
+      if (!tok.space) list.push({key: 'l' + li + 't' + ti, group});
+    });
+  });
+  return list;
+}
+function focusMark(key){
+  const el = document.querySelector('.chord-input[data-key="' + key + '"]');
+  if (el){ el.focus(); el.scrollIntoView({block:'center', behavior:'smooth'}); }
+}
+function moveMark(dir){
+  const sel = selectedMarkKey;
+  if (!sel || !Object.prototype.hasOwnProperty.call(draft.marks, sel)){ toast('Tap a chord box first'); return; }
+  const list = markWordList();
+  const idx = list.findIndex(w => w.key === sel);
+  const target = list[idx + dir];
+  if (idx < 0 || !target || target.group !== list[idx].group){ toast(dir < 0 ? 'No word to the left' : 'No word to the right'); return; }
+  if (Object.prototype.hasOwnProperty.call(draft.marks, target.key)){ toast('That word already has a chord'); return; }
+  draft.marks[target.key] = draft.marks[sel];
+  delete draft.marks[sel];
+  selectedMarkKey = target.key;
+  renderChordEntry();
+  focusMark(target.key);
+}
+function deleteMark(){
+  const sel = selectedMarkKey;
+  if (!sel || !Object.prototype.hasOwnProperty.call(draft.marks, sel)){ toast('Tap a chord box first'); return; }
+  const before = [...document.querySelectorAll('.chord-input[data-key]')].map(i => i.dataset.key);
+  const pos = before.indexOf(sel);
+  delete draft.marks[sel];
+  selectedMarkKey = null;
+  renderChordEntry();
+  const after = [...document.querySelectorAll('.chord-input[data-key]')];
+  const next = after[Math.min(pos, after.length - 1)];
+  if (next){ next.focus(); }
+  toast('Marked word deleted');
+}
+
 function renderChordEntry(){
+  const tb = $('#markToolbar');
+  const bar = $('#editorBarTitle') && $('#editorBarTitle').closest('.topbar');
+  if (tb && bar) tb.style.top = bar.offsetHeight + 'px';
   refreshInsertPositions();
   const box = $('#entryLyrics');
   const lines = draft.lyrics.split('\n');
@@ -1128,6 +1205,7 @@ function renderChordEntry(){
 
   const inputs = [...box.querySelectorAll('.chord-input')];
   inputs.forEach((input, idx) => {
+    input.addEventListener('focus', () => { if (input.dataset.key) selectedMarkKey = input.dataset.key; });
     input.addEventListener('input', () => {
       if (input.dataset.inst !== undefined){
         ensureInstrumental(Number(input.dataset.inst));
@@ -1329,6 +1407,10 @@ $('#saveSongBtn').onclick = saveWizard;
 $$('[data-step]').forEach(b => b.onclick = () => goStep(Number(b.dataset.step)));
 $$('.step-pill').forEach(p => p.onclick = () => goStep(Number(p.dataset.pill)));
 $$('[data-lyric-section]').forEach(b => b.onclick = () => insertSectionAtCursor(b.dataset.lyricSection));
+$('#markLeft').onclick = () => moveMark(-1);
+$('#markRight').onclick = () => moveMark(1);
+$('#markDel').onclick = deleteMark;
+$$('#markToolbar button').forEach(b => b.addEventListener('mousedown', e => e.preventDefault()));
 $$('[data-lyric-key]').forEach(b => b.onclick = () => pickKey(k => insertSectionAtCursor('Key: ' + k)));
 $$('[data-ins-key]').forEach(b => b.onclick = () => pickKey(k => addKeyChange(k, $('#instPosition').value)));
 $$('[data-ins-type]').forEach(b => b.onclick = () => addInstrumentalSection(b.dataset.insType, $('#instPosition').value));
@@ -1391,12 +1473,6 @@ $('#themeBtn').onclick = () => {
   root.style.setProperty('--accent-soft', dark ? '#f6e5dc' : '#3a241b');
   closeMenu();
 };
-$('#clearBtn').onclick = () => {
-  if (confirm('Delete every song? This cannot be undone.')){
-    songs = []; save(); renderLibrary(); closeMenu(); toast('Songbook cleared');
-  }
-};
-
 window.addEventListener('scroll', () => {
   document.querySelectorAll('.topbar').forEach(t => t.classList.toggle('scrolled', window.scrollY > 6));
 }, {passive:true});
