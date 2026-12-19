@@ -183,11 +183,13 @@
   .key-sheet .key-row{display:flex;gap:8px}
   .key-sheet .key-row button{flex:1}
   .key-sheet button.on{background:var(--accent);color:#fff}
-  .mark-toolbar{position:sticky;top:60px;z-index:15;display:flex;align-items:center;gap:8px;background:var(--bg);padding:8px 0;margin:0 0 10px;border-bottom:1px solid var(--line)}
+  .mark-toolbar{position:relative;z-index:15;display:flex;align-items:center;gap:8px;background:var(--bg);padding:8px 0;margin:0 0 10px;border-bottom:1px solid var(--line)}
   .mark-toolbar .mt-label{flex:1;font-size:11px;font-weight:750;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
   .mark-toolbar button{min-width:46px;padding:9px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--line);font-size:15px;font-weight:700;color:var(--text)}
   .mark-toolbar button:active{background:var(--accent-soft);color:var(--accent)}
   .mark-toolbar button.danger{color:#c0392b;font-size:13px}
+  #markToolbarSlot{position:sticky;top:60px;z-index:15}
+  .mark-toolbar.floating{position:fixed;left:0;right:0;top:auto;padding:8px 16px;border-top:1px solid var(--line);border-bottom:0;box-shadow:0 -4px 16px rgba(0,0,0,.12);z-index:50}
 </style>
 </head>
 <body>
@@ -197,7 +199,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v3.2</span>
+        <span class="version">v3.5</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="menuBtn" aria-label="Menu">⋯</button>
@@ -332,12 +334,12 @@
             <button type="button" data-ins-key="1">Key change</button>
           </div>
         </div>
-        <div class="mark-toolbar" id="markToolbar">
+        <div id="markToolbarSlot"><div class="mark-toolbar" id="markToolbar">
           <span class="mt-label">Marked word</span>
           <button type="button" id="markLeft" aria-label="Move marked word left">◀</button>
           <button type="button" id="markRight" aria-label="Move marked word right">▶</button>
           <button type="button" id="markDel" class="danger">Delete</button>
-        </div>
+        </div></div>
         <div class="entry-box" id="entryLyrics"></div>
         <div class="wizard-actions">
           <button class="secondary" data-step="2">Back</button>
@@ -575,15 +577,23 @@ function renderLyrics(){
     return;
   }
   const out = [];
-  content.split('\n').forEach(line => {
-    if (!line.trim()){ out.push('<div style="height:10px"></div>'); return; }
+  let pending = [], pendingLi = null;
+  const flushPending = () => {
+    if (!pending.length) return;
+    out.push(`<div class="chord-line" data-li="${pendingLi}">${pending.join('')}</div>`);
+    pending = []; pendingLi = null;
+  };
+  const renderOne = (line, li) => {
+    if (!line.trim()){ if (!hideLyrics) out.push('<div style="height:10px"></div>'); return; }
     const keyVal = keyLineValue(line);
     if (keyVal){
       vKey = tonicOf(keyVal) || vKey;
+      flushPending();
       out.push(`<div class="key-change">↑ Key change: ${esc(keyVal)}</div>`);
       return;
     }
     if (/^\[[^\]]+\]$/.test(line.trim()) && !/[A-G](#|b)?(m|maj|min|sus|dim|aug|add|\d|\/|$)/.test(line.trim().slice(1,-1)) && !isChordName(line.trim().slice(1,-1))){
+      flushPending();
       out.push(`<div class="section-label">${esc(line.trim().slice(1,-1))}</div>`);
       return;
     }
@@ -607,13 +617,24 @@ function renderLyrics(){
     }
     if (last < line.length) parts.push({chord:'', text:line.slice(last)});
     if (hideLyrics){
-      const chordsOnly = parts.filter(p => p.chord).map(p => `<span class="chord-token"><span class="chord">${esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span></span>`).join('');
-      out.push(`<div class="chord-line">${chordsOnly}</div>`);
+      const toks = parts.filter(p => p.chord).map(p => `<span class="chord-token"><span class="chord">${esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span></span>`);
+      if (!toks.length) return;
+      if (pendingLi === null) pendingLi = li;
+      pending.push(...toks);
+      if (pending.length >= 2) flushPending();
       return;
     }
     const html = parts.map(p => `<span class="chord-token">${p.chord ? `<span class="chord">${esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span>` : '<span class="chord">&nbsp;</span>'}<span class="lyric">${esc(p.text)}</span></span>`).join('');
     out.push(`<div class="chord-line">${html}</div>`);
+  };
+  content.split('\n').forEach((line, li) => {
+    const n = out.length;
+    renderOne(line, li);
+    for (let k = n; k < out.length; k++){
+      if (!out[k].startsWith('<div data-li=') && !/^<div class="chord-line" data-li=/.test(out[k])) out[k] = out[k].replace('<div', '<div data-li="' + li + '"');
+    }
   });
+  flushPending();
   container.innerHTML = out.join('');
 }
 
@@ -700,7 +721,8 @@ function parseFastInput(text){
   return data;
 }
 
-function openEditor(isNew){
+function openEditor(isNew, opts){
+  opts = opts || {};
   const song = isNew ? null : currentSong();
   currentId = isNew ? null : currentId;
   const parsed = parseStoredContent(song ? (song.content || '') : '');
@@ -724,6 +746,7 @@ function openEditor(isNew){
   $('#deleteBtn').classList.toggle('hidden', isNew);
   show('editor');
   goStep(1);
+  if (opts.step3){ goStep(3, {noFocus:true, line: opts.line}); return; }
   if (isNew) setTimeout(() => $('#fTitle').focus(), 180);
 }
 
@@ -735,7 +758,8 @@ function collectDetails(){
   draft.lyrics = $('#fLyrics').value;
 }
 
-function goStep(n){
+function goStep(n, opts){
+  opts = opts || {};
   if (n === 1){
     $('#fTitle').value = draft.title;
     $('#fArtist').value = draft.artist;
@@ -765,7 +789,19 @@ function goStep(n){
   $('#wizardSaveBtn').classList.toggle('hidden', n !== 3);
   $('#editorBarTitle').textContent = (draft.id ? 'Edit song' : 'New song') + ' · ' + n + ' of 3';
   window.scrollTo(0,0);
-  if (n === 3){
+  if (n === 3 && opts.line !== undefined){
+    const rows = [...document.querySelectorAll('#entryLyrics [data-li]')];
+    let target = null;
+    rows.forEach(r => { if (Number(r.dataset.li) <= opts.line) target = r; });
+    if (!target && rows.length) target = rows[0];
+    if (target){
+      const slot = $('#markToolbarSlot');
+      const bar = $('#editorBarTitle') && $('#editorBarTitle').closest('.topbar');
+      const offset = (bar ? bar.offsetHeight : 60) + (slot ? slot.offsetHeight : 0) + 12;
+      setTimeout(() => window.scrollTo(0, Math.max(0, target.getBoundingClientRect().top + window.scrollY - offset)), 30);
+    }
+  }
+  if (n === 3 && !opts.noFocus){
     setTimeout(() => {
       const first = document.querySelector('.chord-input');
       if (first){ first.focus(); first.select(); }
@@ -1162,7 +1198,7 @@ function deleteMark(){
 function renderChordEntry(){
   const tb = $('#markToolbar');
   const bar = $('#editorBarTitle') && $('#editorBarTitle').closest('.topbar');
-  if (tb && bar) tb.style.top = bar.offsetHeight + 'px';
+  if (bar && $('#markToolbarSlot')) $('#markToolbarSlot').style.top = bar.offsetHeight + 'px';
   refreshInsertPositions();
   const box = $('#entryLyrics');
   const lines = draft.lyrics.split('\n');
@@ -1175,13 +1211,13 @@ function renderChordEntry(){
   lines.forEach((line, li) => {
     if (!line.trim()){ chunks.push('<div style="height:10px"></div>'); return; }
     if (keyLineValue(line)){
-      chunks.push(`<div class="section-row"><div class="key-change" style="margin:0;flex:1">↑ Key change: ${esc(keyLineValue(line))}</div>
+      chunks.push(`<div class="section-row" data-li="${li}"><div class="key-change" style="margin:0;flex:1">↑ Key change: ${esc(keyLineValue(line))}</div>
         <button class="mini-btn" data-remove-key="${li}">Remove</button></div>`);
       return;
     }
     if (lineIsSection(line)){
       const label = line.trim().slice(1,-1);
-      chunks.push(`<div class="section-row"><div class="section-label placement">${esc(label)}</div>
+      chunks.push(`<div class="section-row" data-li="${li}"><div class="section-label placement">${esc(label)}</div>
         <button class="mini-btn copy" data-copy="${li}">Copy</button>
         <button class="mini-btn" data-paste="${li}">Paste</button>
         <button class="mini-btn" data-clear="${li}">Clear</button></div>`);
@@ -1189,7 +1225,7 @@ function renderChordEntry(){
       return;
     }
     const tokens = tokensForLine(line);
-    chunks.push(`<div class="entry-line">` + tokens.map((tok, ti) => {
+    chunks.push(`<div class="entry-line" data-li="${li}">` + tokens.map((tok, ti) => {
       if (tok.space) return `<span class="entry-space">${'&nbsp;'.repeat(tok.text.length)}</span>`;
       const key = 'l' + li + 't' + ti;
       const marked = Object.prototype.hasOwnProperty.call(draft.marks, key);
@@ -1395,7 +1431,14 @@ $('#search').addEventListener('input', renderLibrary);
 $('#addBtn').onclick = () => openEditor(true);
 $('#menuBtn').onclick = openMenu;
 $('#sheetBackdrop').onclick = closeMenu;
-$('#editBtn').onclick = () => openEditor(false);
+function firstVisibleLine(){
+  const bar = document.querySelector('#screen-viewer .topbar');
+  const limit = (bar ? bar.offsetHeight : 60) + 4;
+  const els = [...document.querySelectorAll('#lyrics [data-li]')];
+  const hit = els.find(el => el.getBoundingClientRect().bottom > limit && el.getBoundingClientRect().height > 12);
+  return hit ? Number(hit.dataset.li) : 0;
+}
+$('#editBtn').onclick = () => openEditor(false, {step3: true, line: firstVisibleLine()});
 $('#wizardSaveBtn').onclick = saveWizard;
 $('#leaveCancel').onclick = closeLeaveDialog;
 $('#leaveBackdrop').onclick = closeLeaveDialog;
@@ -1407,6 +1450,35 @@ $('#saveSongBtn').onclick = saveWizard;
 $$('[data-step]').forEach(b => b.onclick = () => goStep(Number(b.dataset.step)));
 $$('.step-pill').forEach(p => p.onclick = () => goStep(Number(p.dataset.pill)));
 $$('[data-lyric-section]').forEach(b => b.onclick = () => insertSectionAtCursor(b.dataset.lyricSection));
+function positionMarkToolbar(){
+  const tb = $('#markToolbar'), slot = $('#markToolbarSlot');
+  if (!tb || !slot) return;
+  const a = document.activeElement;
+  const editing = a && a.classList && a.classList.contains('chord-input') && $('#step3').classList.contains('active');
+  if (!editing){
+    tb.classList.remove('floating');
+    tb.style.top = '';
+    slot.style.minHeight = '';
+    const bar = $('#editorBarTitle') && $('#editorBarTitle').closest('.topbar');
+    if (bar) slot.style.top = bar.offsetHeight + 'px';
+    return;
+  }
+  if (!tb.classList.contains('floating')){
+    slot.style.minHeight = tb.offsetHeight + 'px';
+    tb.classList.add('floating');
+  }
+  const vv = window.visualViewport;
+  const h = tb.offsetHeight;
+  const top = vv ? vv.offsetTop + vv.height - h : window.innerHeight - h;
+  tb.style.top = top + 'px';
+}
+document.addEventListener('focusin', () => { setTimeout(positionMarkToolbar, 30); setTimeout(positionMarkToolbar, 350); });
+document.addEventListener('focusout', () => setTimeout(positionMarkToolbar, 80));
+if (window.visualViewport){
+  window.visualViewport.addEventListener('resize', positionMarkToolbar);
+  window.visualViewport.addEventListener('scroll', positionMarkToolbar);
+}
+window.addEventListener('scroll', () => { if ($('#markToolbar').classList.contains('floating')) positionMarkToolbar(); }, {passive:true});
 $('#markLeft').onclick = () => moveMark(-1);
 $('#markRight').onclick = () => moveMark(1);
 $('#markDel').onclick = deleteMark;
