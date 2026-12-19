@@ -195,6 +195,8 @@
   .note-input{width:100%;padding:13px;border-radius:12px;border:1px solid var(--line);background:var(--surface2);color:var(--text);font-size:16px;margin-bottom:12px}
   .note-add{margin-left:8px;font-size:.9em;font-weight:600;letter-spacing:0;text-transform:none;color:var(--muted);opacity:.8;cursor:pointer}
   .section-note[data-note-edit]{cursor:pointer}
+  .chord.has{padding-right:.75em}
+  .chords-only .chord.has{padding-right:0}
 </style>
 </head>
 <body>
@@ -204,7 +206,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v3.8</span>
+        <span class="version">v3.9</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="menuBtn" aria-label="Menu">⋯</button>
@@ -642,7 +644,7 @@ function renderLyrics(){
       if (pending.length >= 2) flushPending();
       return;
     }
-    const html = parts.map(p => `<span class="chord-token">${p.chord ? `<span class="chord">${esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span>` : '<span class="chord">&nbsp;</span>'}<span class="lyric">${esc(p.text)}</span></span>`).join('');
+    const html = parts.map(p => `<span class="chord-token">${p.chord ? `<span class="chord has">${esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span>` : '<span class="chord">&nbsp;</span>'}<span class="lyric">${esc(p.text)}</span></span>`).join('');
     out.push(`<div class="chord-line">${html}</div>`);
   };
   content.split('\n').forEach((line, li) => {
