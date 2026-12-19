@@ -174,6 +174,15 @@
   .chords-only .chord-line{gap:0 20px;margin-bottom:14px}
   .chords-only .chord-token{margin-right:0}
   .chords-only .chord{font-size:19px;margin:0}
+  .key-change{display:inline-block;margin:14px 0 6px;padding:5px 11px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:12px;font-weight:750;letter-spacing:.03em}
+  .key-overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:999;display:flex;align-items:flex-end;justify-content:center}
+  .key-sheet{width:100%;max-width:520px;background:var(--surface);border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+  .key-sheet h3{margin:0 0 12px;font-size:15px}
+  .key-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+  .key-grid button,.key-sheet .key-row button{padding:12px 0;border-radius:10px;background:var(--surface2);color:var(--text);font-size:15px;font-weight:700;border:0}
+  .key-sheet .key-row{display:flex;gap:8px}
+  .key-sheet .key-row button{flex:1}
+  .key-sheet button.on{background:var(--accent);color:#fff}
 </style>
 </head>
 <body>
@@ -183,7 +192,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v2.4</span>
+        <span class="version">v2.7</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="menuBtn" aria-label="Menu">⋯</button>
@@ -282,6 +291,7 @@
             <button type="button" data-lyric-section="Bridge">+ Bridge</button>
             <button type="button" data-lyric-section="Solo">+ Solo</button>
             <button type="button" data-lyric-section="Outro">+ Outro</button>
+            <button type="button" data-lyric-key="1">+ Key change</button>
           </div>
           <textarea id="fLyrics" class="textarea" placeholder="Type or paste the lyrics here.&#10;&#10;Leave a blank line between verses.&#10;Section labels like [Verse 1] or [Chorus] are optional."></textarea>
           <p class="hint">No chords yet. You'll tap the exact word or character where each chord changes in the next step.</p>
@@ -314,6 +324,7 @@
             <button type="button" data-ins-type="Outro">Outro</button>
             <button type="button" data-ins-type="Bridge">Bridge</button>
             <button type="button" data-ins-type="Solo">Solo</button>
+            <button type="button" data-ins-key="1">Key change</button>
           </div>
         </div>
         <div class="entry-box" id="entryLyrics"></div>
@@ -455,9 +466,14 @@ function openSong(id){
   $('#viewerTitle').textContent = s.title;
   $('#viewerBarTitle').textContent = s.title;
   $('#viewerArtist').textContent = s.artist || 'No artist';
-  $('#viewerKey').textContent = s.key ? 'Key ' + s.key : '';
+  const keyList = s.key ? [s.key.trim()] : [];
+  (s.content || '').split('\n').forEach(l => {
+    const kv = keyLineValue(l);
+    if (kv && kv !== keyList[keyList.length - 1]) keyList.push(kv);
+  });
+  $('#viewerKey').textContent = keyList.length ? (keyList.length > 1 ? 'Key ' : 'Key ') + keyList.join(' → ') : '';
   $('#viewerTempo').textContent = s.tempo ? s.tempo + ' BPM' : '';
-  $('#metaDot').style.display = s.key ? '' : 'none';
+  $('#metaDot').style.display = keyList.length ? '' : 'none';
   $('#tempoDot').style.display = s.tempo ? '' : 'none';
   renderLyrics();
   show('viewer');
@@ -477,9 +493,29 @@ function transposeChord(chord, semis){
   });
 }
 function transposeLine(line, semis){
-  return line.replace(/\[([^\]]+)\]/g, (m, chord) => '[' + transposeChord(chord, semis) + ']');
+  return line.replace(/\[([^\]]+)\]/g, (m, chord) => {
+    if (/^Key:/i.test(chord)) return '[Key: ' + transposeChord(chord.replace(/^Key:\s*/i, '').trim(), semis) + ']';
+    return '[' + transposeChord(chord, semis) + ']';
+  });
 }
 
+function keyLineValue(line){
+  const m = String(line).trim().match(/^\[Key:\s*([A-Ga-g])([#b]?)\s*(m(?!aj)|min)?\s*\]$/i);
+  if (!m) return null;
+  return m[1].toUpperCase() + (m[2] || '') + (m[3] ? 'm' : '');
+}
+function tonicOf(keyStr){
+  const m = String(keyStr || 'C').trim().match(/^([A-Ga-g])([#b]?)(.*)$/);
+  if (!m) return null;
+  const root = m[1].toUpperCase() + m[2];
+  const idx = NOTE_INDEX[root];
+  if (idx === undefined) return null;
+  if (/^(m(?!aj)|min)/.test(m[3])){
+    const next = (idx + 3) % 12;
+    return (!/#/.test(root) && FLATS[next].length > 1) ? FLATS[next] : SHARPS[next];
+  }
+  return root;
+}
 let numberMode = false;
 let hideLyrics = false;
 const INTERVAL_NAMES = ['1','b2','2','b3','3','4','b5','5','b6','6','b7','#7'];
@@ -507,10 +543,8 @@ function chordToNumber(chord, keyRoot){
 }
 function viewKeyRoot(){
   const song = currentSong();
-  const km = ((song && song.key) || 'C').trim().match(/^([A-Ga-g])([#b]?)/);
-  if (!km) return 'C';
-  const root = km[1].toUpperCase() + (km[2] || '');
-  return transposeChord(root, transpose);
+  const key = ((song && song.key) || 'C').trim() || 'C';
+  return tonicOf(transposeChord(key, transpose)) || 'C';
 }
 
 function renderLyrics(){
@@ -523,7 +557,7 @@ function renderLyrics(){
   $('#numBtn').classList.toggle('active', numberMode);
   $('#lyricBtn').classList.toggle('active', hideLyrics);
   $('#lyricLabel').textContent = hideLyrics ? 'Show lyrics' : 'Hide lyrics';
-  const vKey = viewKeyRoot();
+  let vKey = viewKeyRoot();
   saveViewPrefs();
   $('#transVal').textContent = (transpose > 0 ? '+' : '') + transpose;
   if (!content.trim()){
@@ -533,6 +567,12 @@ function renderLyrics(){
   const out = [];
   content.split('\n').forEach(line => {
     if (!line.trim()){ out.push('<div style="height:10px"></div>'); return; }
+    const keyVal = keyLineValue(line);
+    if (keyVal){
+      vKey = tonicOf(keyVal) || vKey;
+      out.push(`<div class="key-change">↑ Key change: ${esc(keyVal)}</div>`);
+      return;
+    }
     if (/^\[[^\]]+\]$/.test(line.trim()) && !/[A-G](#|b)?(m|maj|min|sus|dim|aug|add|\d|\/|$)/.test(line.trim().slice(1,-1))){
       out.push(`<div class="section-label">${esc(line.trim().slice(1,-1))}</div>`);
       return;
@@ -725,7 +765,7 @@ function goStep(n){
 
 function lineIsSection(line){
   const t = line.trim();
-  return /^\[[^\]]+\]$/.test(t) && !isChordName(t.slice(1,-1));
+  return /^\[[^\]]+\]$/.test(t) && !isChordName(t.slice(1,-1)) && !keyLineValue(t);
 }
 
 function renderPlacement(){
@@ -733,6 +773,7 @@ function renderPlacement(){
   const lines = draft.lyrics.split('\n');
   box.innerHTML = lines.map((line, li) => {
     if (!line.trim()) return '<div style="height:11px"></div>';
+    if (keyLineValue(line)) return `<div class="key-change">↑ Key change: ${esc(keyLineValue(line))}</div>`;
     if (lineIsSection(line)) return `<div class="section-label placement">${esc(line.trim().slice(1,-1))}</div>`;
     const tokens = tokensForLine(line);
     return `<div class="placement-line">` + tokens.map((tok, ti) => {
@@ -764,14 +805,27 @@ function orderedMarkKeys(){
 
 const DEGREE_STEPS = {1:0, 2:2, 3:4, 4:5, 5:7, 6:9, 7:10};
 const DEGREE_QUALITY = {1:'', 2:'m', 3:'m', 4:'', 5:'', 6:'m', 7:'7-5'};
-function songKeyRoot(){
-  const m = ((draft && draft.key) || 'C').trim().match(/^([A-Ga-g])([#b]?)/);
-  if (!m) return null;
-  return m[1].toUpperCase() + (m[2] || '');
+function keyAt(li){
+  const lines = draft.lyrics.split('\n');
+  let key = (draft && draft.key) || '';
+  const limit = (li === undefined) ? -1 : Math.min(li, lines.length - 1);
+  for (let j = 0; j <= limit; j++){
+    const kv = keyLineValue(lines[j]);
+    if (kv) key = kv;
+  }
+  return key;
 }
-function prefersFlats(){
-  const key = ((draft && draft.key) || '').trim();
-  return /b/.test(key) || /^(F|Bb|Eb|Ab|Db|Gb)$/i.test(key);
+function songKeyRoot(keyStr){
+  return tonicOf((keyStr || '').trim() || 'C');
+}
+function prefersFlats(keyStr){
+  const tonic = songKeyRoot(keyStr);
+  return !!tonic && (/b/.test(tonic) || tonic === 'F');
+}
+function inputLine(input){
+  if (input.dataset.inst !== undefined) return Number(input.dataset.inst);
+  const m = (input.dataset.key || '').match(/^l(\d+)/);
+  return m ? Number(m[1]) : undefined;
 }
 function noteAtDegree(root, semitones, flat){
   const idx = NOTE_INDEX[root];
@@ -779,20 +833,21 @@ function noteAtDegree(root, semitones, flat){
   const names = flat ? FLATS : SHARPS;
   return names[(idx + semitones + 120) % 12];
 }
-function convertNumberChord(value){
+function convertNumberChord(value, li){
+  const keyStr = keyAt(li);
   const text = String(value).trim();
   const m = text.match(/^([1-7])(.*)$/);
   if (!m) return value;
   const degree = Number(m[1]);
   let suffix = m[2];
-  const root = songKeyRoot();
+  const root = songKeyRoot(keyStr);
   if (!root || NOTE_INDEX[root] === undefined) return value;
   if (degree === 7){
     if (!suffix) suffix = '7-5';
     return noteAtDegree(root, DEGREE_STEPS[7], true) + suffix;
   }
   if (!suffix) suffix = DEGREE_QUALITY[degree];
-  return noteAtDegree(root, DEGREE_STEPS[degree], prefersFlats()) + suffix;
+  return noteAtDegree(root, DEGREE_STEPS[degree], prefersFlats(keyStr)) + suffix;
 }
 
 let sectionClipboard = null;
@@ -810,7 +865,7 @@ function isInstrumentalSection(labelLine){
   const lines = draft.lyrics.split('\n');
   const {start, end} = sectionBounds(labelLine);
   for (let j = start; j < end; j++){
-    if (lines[j].trim()) return false;
+    if (lines[j].trim() && !keyLineValue(lines[j])) return false;
   }
   return true;
 }
@@ -849,6 +904,20 @@ function copySection(labelLine){
   sectionClipboard = sectionChordData(labelLine);
   const count = sectionClipboard.chords.filter(c => (typeof c === 'string' ? c.trim() : c.chord.trim())).length;
   toast(count ? 'Copied ' + count + ' chords' : 'That section has no chords yet');
+}
+
+function clearSection(labelLine){
+  if (isInstrumentalSection(labelLine)){
+    draft.instrumentals[labelLine] = ['', '', '', ''];
+  } else {
+    const {start, end} = sectionBounds(labelLine);
+    Object.keys(draft.marks).forEach(key => {
+      const m = key.match(/^l(\d+)t/);
+      if (m && Number(m[1]) >= start && Number(m[1]) < end) delete draft.marks[key];
+    });
+  }
+  renderChordEntry();
+  toast('Section cleared');
 }
 
 function pasteSection(labelLine){
@@ -949,6 +1018,45 @@ function addInstrumentalSection(label, position){
   toast(label + ' section added');
 }
 
+function addKeyChange(key, position){
+  const lines = draft.lyrics.split('\n');
+  const marker = '[Key: ' + key + ']';
+  let at = lines.length, before = ['', marker];
+  if (position === 'start'){ at = 0; before = [marker, '']; }
+  else if (position && position.startsWith('after_')){
+    at = sectionBounds(Number(position.slice(6))).end;
+    before = [marker, ''];
+  }
+  if (position === 'end' && lines[lines.length - 1] === '') before = [marker];
+  remapDraftLines(at, before.length);
+  lines.splice(at, 0, ...before);
+  draft.lyrics = lines.join('\n');
+  draft.originalLyrics = draft.lyrics;
+  if ($('#fLyrics')) $('#fLyrics').value = draft.lyrics;
+  renderChordEntry();
+  toast('Key change to ' + key + ' added');
+}
+
+function pickKey(cb){
+  const names = ['C','Db','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
+  let minor = false;
+  const ov = document.createElement('div');
+  ov.className = 'key-overlay';
+  ov.innerHTML = `<div class="key-sheet"><h3>Change key to…</h3>
+    <div class="key-grid">${names.map(n => `<button type="button" data-k="${n}">${n}</button>`).join('')}</div>
+    <div class="key-row"><button type="button" id="keyMinor">Minor</button><button type="button" id="keyCancel">Cancel</button></div></div>`;
+  document.body.appendChild(ov);
+  const close = () => ov.remove();
+  ov.addEventListener('click', e => { if (e.target === ov) close(); });
+  ov.querySelector('#keyCancel').onclick = close;
+  ov.querySelector('#keyMinor').onclick = e => {
+    minor = !minor;
+    e.target.classList.toggle('on', minor);
+    ov.querySelectorAll('[data-k]').forEach(b => b.textContent = b.dataset.k + (minor ? 'm' : ''));
+  };
+  ov.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const k = b.dataset.k + (minor ? 'm' : ''); close(); cb(k); });
+}
+
 function refreshInsertPositions(){
   const select = $('#instPosition');
   if (!select) return;
@@ -989,11 +1097,17 @@ function renderChordEntry(){
   const chunks = [];
   lines.forEach((line, li) => {
     if (!line.trim()){ chunks.push('<div style="height:10px"></div>'); return; }
+    if (keyLineValue(line)){
+      chunks.push(`<div class="section-row"><div class="key-change" style="margin:0;flex:1">↑ Key change: ${esc(keyLineValue(line))}</div>
+        <button class="mini-btn" data-remove-key="${li}">Remove</button></div>`);
+      return;
+    }
     if (lineIsSection(line)){
       const label = line.trim().slice(1,-1);
       chunks.push(`<div class="section-row"><div class="section-label placement">${esc(label)}</div>
         <button class="mini-btn copy" data-copy="${li}">Copy</button>
-        <button class="mini-btn" data-paste="${li}">Paste</button></div>`);
+        <button class="mini-btn" data-paste="${li}">Paste</button>
+        <button class="mini-btn" data-clear="${li}">Clear</button></div>`);
       if (isInstrumentalSection(li)) chunks.push(instrumentalHTML(li));
       return;
     }
@@ -1023,7 +1137,7 @@ function renderChordEntry(){
       }
     });
     input.addEventListener('blur', () => {
-      const converted = convertNumberChord(input.value);
+      const converted = convertNumberChord(input.value, inputLine(input));
       if (converted !== input.value){
         input.value = converted;
         if (input.dataset.inst !== undefined){
@@ -1036,7 +1150,7 @@ function renderChordEntry(){
     input.addEventListener('keydown', e => {
       if (e.key === 'Enter'){
         e.preventDefault();
-        const converted = convertNumberChord(input.value);
+        const converted = convertNumberChord(input.value, inputLine(input));
         if (converted !== input.value){
           input.value = converted;
           if (input.dataset.inst !== undefined){
@@ -1052,6 +1166,7 @@ function renderChordEntry(){
   });
 
   box.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copySection(Number(b.dataset.copy)));
+  box.querySelectorAll('[data-clear]').forEach(b => b.onclick = () => clearSection(Number(b.dataset.clear)));
   box.querySelectorAll('[data-paste]').forEach(b => b.onclick = () => pasteSection(Number(b.dataset.paste)));
   box.querySelectorAll('[data-add-inst]').forEach(b => b.onclick = () => {
     const li = Number(b.dataset.addInst);
@@ -1060,6 +1175,16 @@ function renderChordEntry(){
     renderChordEntry();
     const all = [...box.querySelectorAll(`.chord-input[data-inst="${li}"]`)];
     if (all.length){ all[all.length - 1].focus(); }
+  });
+  box.querySelectorAll('[data-remove-key]').forEach(b => b.onclick = () => {
+    const li = Number(b.dataset.removeKey);
+    const lines = draft.lyrics.split('\n');
+    remapDraftLines(li + 1, -1);
+    lines.splice(li, 1);
+    draft.lyrics = lines.join('\n');
+    draft.originalLyrics = draft.lyrics;
+    if ($('#fLyrics')) $('#fLyrics').value = draft.lyrics;
+    renderChordEntry();
   });
   box.querySelectorAll('[data-remove-inst]').forEach(b => b.onclick = () => {
     const li = Number(b.dataset.removeInst);
@@ -1073,13 +1198,15 @@ function buildChordPro(){
   const lines = draft.lyrics.split('\n');
   const out = [];
   lines.forEach((line, li) => {
+    const kv = keyLineValue(line);
+    if (kv){ out.push('[Key: ' + kv + ']'); return; }
     if (lineIsSection(line)){
       out.push(line.trim());
       if (isInstrumentalSection(li)){
         ensureInstrumental(li);
         const chords = draft.instrumentals[li].map(c => c.trim()).filter(Boolean);
         if (chords.length){
-          out.push(chords.map(c => '[' + convertNumberChord(c).trim() + ']').join('  '));
+          out.push(chords.map(c => '[' + convertNumberChord(c, li).trim() + ']').join('  '));
         }
       }
       return;
@@ -1090,7 +1217,7 @@ function buildChordPro(){
       if (tok.space){ result += tok.text; return; }
       const key = 'l' + li + 't' + ti;
       if (Object.prototype.hasOwnProperty.call(draft.marks, key) && draft.marks[key].trim()){
-        result += '[' + convertNumberChord(draft.marks[key]).trim() + ']';
+        result += '[' + convertNumberChord(draft.marks[key], li).trim() + ']';
       }
       result += tok.text;
     });
@@ -1202,6 +1329,8 @@ $('#saveSongBtn').onclick = saveWizard;
 $$('[data-step]').forEach(b => b.onclick = () => goStep(Number(b.dataset.step)));
 $$('.step-pill').forEach(p => p.onclick = () => goStep(Number(p.dataset.pill)));
 $$('[data-lyric-section]').forEach(b => b.onclick = () => insertSectionAtCursor(b.dataset.lyricSection));
+$$('[data-lyric-key]').forEach(b => b.onclick = () => pickKey(k => insertSectionAtCursor('Key: ' + k)));
+$$('[data-ins-key]').forEach(b => b.onclick = () => pickKey(k => addKeyChange(k, $('#instPosition').value)));
 $$('[data-ins-type]').forEach(b => b.onclick = () => addInstrumentalSection(b.dataset.insType, $('#instPosition').value));
 $('#fTitle').addEventListener('input', () => { if (draft) draft.title = $('#fTitle').value.trim(); });
 $('#fArtist').addEventListener('input', () => { if (draft) draft.artist = $('#fArtist').value.trim(); });
