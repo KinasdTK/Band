@@ -199,6 +199,8 @@
   .chords-only .chord.has{padding-right:0}
   .chord-line.inst{gap:0}
   .chord-line.inst .chord-token{width:4.6em;min-width:4.6em;flex:none}
+  .chord{white-space:pre}
+  .chord-input{min-width:62px}
 </style>
 </head>
 <body>
@@ -208,7 +210,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v4.0</span>
+        <span class="version">v4.1</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="menuBtn" aria-label="Menu">⋯</button>
@@ -347,6 +349,7 @@
           <span class="mt-label">Marked word</span>
           <button type="button" id="markLeft" aria-label="Move marked word left">◀</button>
           <button type="button" id="markRight" aria-label="Move marked word right">▶</button>
+          <button type="button" id="markAdd">+ Chord</button>
           <button type="button" id="markDel" class="danger">Delete</button>
         </div></div>
         <div class="entry-box" id="entryLyrics"></div>
@@ -506,6 +509,7 @@ const NOTE_INDEX = {C:0,'C#':1,Db:1,D:2,'D#':3,Eb:3,E:4,F:5,'F#':6,Gb:6,G:7,'G#'
 
 function transposeChord(chord, semis){
   if (!semis) return chord;
+  if (/\s/.test(chord.trim()) && !/^Key:/i.test(chord)) return mapChordParts(chord, p => transposeChord(p, semis));
   return chord.replace(/^([A-G])([#b]?)/, (m, root, accidental) => {
     const idx = NOTE_INDEX[root + accidental];
     if (idx === undefined) return m;
@@ -547,6 +551,7 @@ let hideLyrics = false;
 const INTERVAL_NAMES = ['1','b2','2','b3','3','4','b5','5','b6','6','b7','#7'];
 const DEFAULT_MINOR = {2:1, 3:1, 6:1};
 function chordToNumber(chord, keyRoot){
+  if (/\s/.test(String(chord).trim())) return mapChordParts(chord, p => chordToNumber(p, keyRoot));
   const m = chord.match(/^([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?$/);
   if (!m || NOTE_INDEX[m[1]] === undefined || NOTE_INDEX[keyRoot] === undefined) return chord;
   const keyIdx = NOTE_INDEX[keyRoot];
@@ -667,7 +672,13 @@ function renderLyrics(){
 
 let draft = null;
 const CHORD_NAME_RE = /^(?:\?+|[A-G][#b]?(?:maj|min|dim|aug|sus|add|m|M|[0-9]|[#b+\-°ø()?])*(\/[A-G][#b]?)?)$/;
-function isChordName(c){ return CHORD_NAME_RE.test(c.trim()); }
+function isChordName(c){
+  const parts = String(c).trim().split(/\s+/);
+  return parts.length > 0 && parts.every(p => CHORD_NAME_RE.test(p));
+}
+function mapChordParts(chord, fn){
+  return String(chord).split(/(\s+)/).map(p => (!p || /^\s+$/.test(p)) ? p : fn(p)).join('');
+}
 
 function parseStoredContent(content){
   const outLines = [];
@@ -926,6 +937,11 @@ function noteAtDegree(root, semitones, flat){
   return names[(idx + semitones + 120) % 12];
 }
 function convertNumberChord(value, li){
+  const parts = String(value).trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 1 && parts[0] === value) return convertSingleChord(value, li);
+  return parts.map(p => convertSingleChord(p, li)).join('  ');
+}
+function convertSingleChord(value, li){
   const keyStr = keyAt(li);
   const text = String(value).trim();
   const m = text.match(/^([1-7])(.*)$/);
@@ -944,6 +960,7 @@ function convertNumberChord(value, li){
 
 function transposeChordFull(chord, semis, flats){
   if (!semis) return chord;
+  if (/\s/.test(String(chord).trim())) return mapChordParts(chord, p => transposeChordFull(p, semis, flats));
   const m = String(chord).match(/^([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?$/);
   if (!m || NOTE_INDEX[m[1]] === undefined) return chord;
   const names = flats ? FLATS : SHARPS;
@@ -1299,6 +1316,19 @@ function moveMark(dir){
   renderChordEntry();
   focusMark(target.key);
 }
+function widenInput(input){
+  input.style.width = Math.max(62, 16 + input.value.length * 9) + 'px';
+}
+function addFreeChord(){
+  const sel = selectedMarkKey;
+  const input = sel && document.querySelector('.chord-input[data-key="' + sel + '"]');
+  if (!input || !input.value.trim()){ toast('Tap a chord box with a chord first'); return; }
+  input.value = input.value.replace(/\s+$/, '') + '  ';
+  draft.marks[sel] = input.value;
+  widenInput(input);
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+}
 function deleteMark(){
   const sel = selectedMarkKey;
   if (!sel || !Object.prototype.hasOwnProperty.call(draft.marks, sel)){ toast('Tap a chord box first'); return; }
@@ -1363,8 +1393,10 @@ function renderChordEntry(){
 
   const inputs = [...box.querySelectorAll('.chord-input')];
   inputs.forEach((input, idx) => {
+    widenInput(input);
     input.addEventListener('focus', () => { if (input.dataset.key) selectedMarkKey = input.dataset.key; });
     input.addEventListener('input', () => {
+      widenInput(input);
       if (input.dataset.inst !== undefined){
         ensureInstrumental(Number(input.dataset.inst));
         draft.instrumentals[Number(input.dataset.inst)][Number(input.dataset.ci)] = input.value;
@@ -1638,6 +1670,7 @@ window.addEventListener('scroll', () => { if ($('#markToolbar').classList.contai
 $('#markLeft').onclick = () => moveMark(-1);
 $('#markRight').onclick = () => moveMark(1);
 $('#markDel').onclick = deleteMark;
+$('#markAdd').onclick = addFreeChord;
 $$('#markToolbar button').forEach(b => b.addEventListener('mousedown', e => e.preventDefault()));
 $$('[data-lyric-key]').forEach(b => b.onclick = () => pickKey(k => insertSectionAtCursor('Key: ' + k)));
 $$('[data-ins-key]').forEach(b => b.onclick = () => pickKey(k => addKeyChange(k, $('#instPosition').value)));
