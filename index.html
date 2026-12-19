@@ -190,6 +190,11 @@
   .mark-toolbar button.danger{color:#c0392b;font-size:13px}
   #markToolbarSlot{position:sticky;top:60px;z-index:15}
   .mark-toolbar.floating{position:fixed;left:0;right:0;top:auto;padding:8px 16px;border-top:1px solid var(--line);border-bottom:0;box-shadow:0 -4px 16px rgba(0,0,0,.12);z-index:50}
+  .section-note{display:flex;align-items:center;gap:8px;margin:-2px 0 12px;padding:7px 11px;border-left:4px solid var(--accent);border-radius:4px 10px 10px 4px;background:var(--accent-soft);color:var(--accent);font-size:.82em;font-weight:650;line-height:1.35}
+  .note-tag{flex:none;padding:2px 7px;border-radius:6px;background:var(--accent);color:#fff;font-size:.72em;font-weight:800;letter-spacing:.08em}
+  .note-input{width:100%;padding:13px;border-radius:12px;border:1px solid var(--line);background:var(--surface2);color:var(--text);font-size:16px;margin-bottom:12px}
+  .note-add{margin-left:8px;font-size:.9em;font-weight:600;letter-spacing:0;text-transform:none;color:var(--muted);opacity:.8;cursor:pointer}
+  .section-note[data-note-edit]{cursor:pointer}
 </style>
 </head>
 <body>
@@ -199,7 +204,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v3.5</span>
+        <span class="version">v3.8</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="menuBtn" aria-label="Menu">⋯</button>
@@ -511,6 +516,11 @@ function transposeLine(line, semis){
   });
 }
 
+function noteLineValue(line){
+  const m = String(line).trim().match(/^\[Note:\s*(.*)\]$/i);
+  return m ? m[1].trim() : null;
+}
+function isMetaLine(line){ return keyLineValue(line) !== null || noteLineValue(line) !== null; }
 function keyLineValue(line){
   const m = String(line).trim().match(/^\[Key:\s*([A-Ga-g])([#b]?)\s*(m(?!aj)|min)?\s*\]$/i);
   if (!m) return null;
@@ -577,6 +587,7 @@ function renderLyrics(){
     return;
   }
   const out = [];
+  const allLines = content.split('\n');
   let pending = [], pendingLi = null;
   const flushPending = () => {
     if (!pending.length) return;
@@ -585,6 +596,12 @@ function renderLyrics(){
   };
   const renderOne = (line, li) => {
     if (!line.trim()){ if (!hideLyrics) out.push('<div style="height:10px"></div>'); return; }
+    const noteVal = noteLineValue(line);
+    if (noteVal !== null){
+      flushPending();
+      if (noteVal) out.push(`<div class="section-note" data-note-edit="${li}"><span class="note-tag">NOTE</span><span>${esc(noteVal)}</span></div>`);
+      return;
+    }
     const keyVal = keyLineValue(line);
     if (keyVal){
       vKey = tonicOf(keyVal) || vKey;
@@ -594,7 +611,8 @@ function renderLyrics(){
     }
     if (/^\[[^\]]+\]$/.test(line.trim()) && !/[A-G](#|b)?(m|maj|min|sus|dim|aug|add|\d|\/|$)/.test(line.trim().slice(1,-1)) && !isChordName(line.trim().slice(1,-1))){
       flushPending();
-      out.push(`<div class="section-label">${esc(line.trim().slice(1,-1))}</div>`);
+      const hasNote = noteLineValue(allLines[li + 1] || '') !== null;
+      out.push(`<div class="section-label"${hasNote ? '' : ` data-note-add="${li}"`}>${esc(line.trim().slice(1,-1))}${hasNote ? '' : ' <span class="note-add">+ note</span>'}</div>`);
       return;
     }
     if (!line.includes('[')){
@@ -811,7 +829,7 @@ function goStep(n, opts){
 
 function lineIsSection(line){
   const t = line.trim();
-  return /^\[[^\]]+\]$/.test(t) && !isChordName(t.slice(1,-1)) && !keyLineValue(t);
+  return /^\[[^\]]+\]$/.test(t) && !isChordName(t.slice(1,-1)) && !keyLineValue(t) && noteLineValue(t) === null;
 }
 
 function renderPlacement(){
@@ -819,6 +837,7 @@ function renderPlacement(){
   const lines = draft.lyrics.split('\n');
   box.innerHTML = lines.map((line, li) => {
     if (!line.trim()) return '<div style="height:11px"></div>';
+    if (noteLineValue(line) !== null) return `<div class="section-note"><span class="note-tag">NOTE</span><span>${esc(noteLineValue(line))}</span></div>`;
     if (keyLineValue(line)) return `<div class="key-change">↑ Key change: ${esc(keyLineValue(line))}</div>`;
     if (lineIsSection(line)) return `<div class="section-label placement">${esc(line.trim().slice(1,-1))}</div>`;
     const tokens = tokensForLine(line);
@@ -911,7 +930,7 @@ function isInstrumentalSection(labelLine){
   const lines = draft.lyrics.split('\n');
   const {start, end} = sectionBounds(labelLine);
   for (let j = start; j < end; j++){
-    if (lines[j].trim() && !keyLineValue(lines[j])) return false;
+    if (lines[j].trim() && !isMetaLine(lines[j])) return false;
   }
   return true;
 }
@@ -933,7 +952,7 @@ function sectionChordData(labelLine){
   const chords = [];
   let row = -1;
   for (let li = start; li < end; li++){
-    if (!lines[li].trim() || keyLineValue(lines[li])) continue;
+    if (!lines[li].trim() || isMetaLine(lines[li])) continue;
     row++;
     let slot = 0;
     tokensForLine(lines[li]).forEach((tok, ti) => {
@@ -986,7 +1005,7 @@ function pasteSection(labelLine){
   let used = 0;
   const rows = [];
   for (let li = start; li < end; li++){
-    if (!lines[li].trim() || keyLineValue(lines[li])) continue;
+    if (!lines[li].trim() || isMetaLine(lines[li])) continue;
     const words = [];
     tokensForLine(lines[li]).forEach((tok, ti) => { if (!tok.space) words.push('l' + li + 't' + ti); });
     if (words.length) rows.push(words);
@@ -1121,6 +1140,25 @@ function pickKey(cb){
   ov.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const k = b.dataset.k + (minor ? 'm' : ''); close(); cb(k); });
 }
 
+function openNoteSheet(initial, cb){
+  const ov = document.createElement('div');
+  ov.className = 'key-overlay';
+  ov.innerHTML = `<div class="key-sheet"><h3>Section note</h3>
+    <input class="note-input" id="noteField" type="text" maxlength="80" placeholder="e.g. play softer, repeat x2" autocomplete="off">
+    <div class="key-row"><button type="button" id="noteSave" class="on">Save</button>${initial !== null ? '<button type="button" id="noteRemove">Remove</button>' : ''}<button type="button" id="noteCancel">Cancel</button></div></div>`;
+  document.body.appendChild(ov);
+  const field = ov.querySelector('#noteField');
+  field.value = initial || '';
+  const close = () => ov.remove();
+  const clean = () => field.value.replace(/[\[\]\n]/g, ' ').trim();
+  ov.addEventListener('click', e => { if (e.target === ov) close(); });
+  ov.querySelector('#noteCancel').onclick = close;
+  ov.querySelector('#noteSave').onclick = () => { const v = clean(); close(); cb(v); };
+  const rm = ov.querySelector('#noteRemove');
+  if (rm) rm.onclick = () => { close(); cb(''); };
+  field.addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); const v = clean(); close(); cb(v); } });
+  setTimeout(() => field.focus(), 60);
+}
 function refreshInsertPositions(){
   const select = $('#instPosition');
   if (!select) return;
@@ -1155,6 +1193,7 @@ function markWordList(){
   const list = [];
   let group = 0;
   lines.forEach((line, li) => {
+    if (noteLineValue(line) !== null) return;
     if (keyLineValue(line) || lineIsSection(line)){ group++; return; }
     if (!line.trim()) return;
     tokensForLine(line).forEach((tok, ti) => {
@@ -1210,6 +1249,10 @@ function renderChordEntry(){
   const chunks = [];
   lines.forEach((line, li) => {
     if (!line.trim()){ chunks.push('<div style="height:10px"></div>'); return; }
+    if (noteLineValue(line) !== null){
+      chunks.push(`<div class="section-note" data-li="${li}"><span class="note-tag">NOTE</span><span>${esc(noteLineValue(line))}</span></div>`);
+      return;
+    }
     if (keyLineValue(line)){
       chunks.push(`<div class="section-row" data-li="${li}"><div class="key-change" style="margin:0;flex:1">↑ Key change: ${esc(keyLineValue(line))}</div>
         <button class="mini-btn" data-remove-key="${li}">Remove</button></div>`);
@@ -1312,6 +1355,8 @@ function buildChordPro(){
   const lines = draft.lyrics.split('\n');
   const out = [];
   lines.forEach((line, li) => {
+    const nv = noteLineValue(line);
+    if (nv !== null){ if (nv) out.push('[Note: ' + nv + ']'); return; }
     const kv = keyLineValue(line);
     if (kv){ out.push('[Key: ' + kv + ']'); return; }
     if (lineIsSection(line)){
@@ -1431,6 +1476,38 @@ $('#search').addEventListener('input', renderLibrary);
 $('#addBtn').onclick = () => openEditor(true);
 $('#menuBtn').onclick = openMenu;
 $('#sheetBackdrop').onclick = closeMenu;
+function saveViewerNote(idx, text, isNew){
+  const song = currentSong();
+  if (!song) return;
+  const lines = (song.content || '').split('\n');
+  if (isNew){
+    if (!text) return;
+    lines.splice(idx, 0, '[Note: ' + text + ']');
+  } else if (!text){
+    lines.splice(idx, 1);
+  } else {
+    lines[idx] = '[Note: ' + text + ']';
+  }
+  song.content = lines.join('\n');
+  save();
+  renderLyrics();
+  toast(text ? 'Note saved' : 'Note removed');
+}
+$('#lyrics').addEventListener('click', e => {
+  const add = e.target.closest('[data-note-add]');
+  if (add){
+    const idx = Number(add.dataset.noteAdd) + 1;
+    openNoteSheet(null, text => saveViewerNote(idx, text, true));
+    return;
+  }
+  const edit = e.target.closest('[data-note-edit]');
+  if (edit){
+    const idx = Number(edit.dataset.noteEdit);
+    const song = currentSong();
+    const current = noteLineValue((song.content || '').split('\n')[idx] || '');
+    openNoteSheet(current, text => saveViewerNote(idx, text, false));
+  }
+});
 function firstVisibleLine(){
   const bar = document.querySelector('#screen-viewer .topbar');
   const limit = (bar ? bar.offsetHeight : 60) + 4;
