@@ -197,6 +197,8 @@
   .section-note[data-note-edit]{cursor:pointer}
   .chord.has{padding-right:.75em}
   .chords-only .chord.has{padding-right:0}
+  .chord-line.inst{gap:0}
+  .chord-line.inst .chord-token{width:4.6em;min-width:4.6em;flex:none}
 </style>
 </head>
 <body>
@@ -206,7 +208,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v3.9</span>
+        <span class="version">v4.0</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="menuBtn" aria-label="Menu">⋯</button>
@@ -644,6 +646,11 @@ function renderLyrics(){
       if (pending.length >= 2) flushPending();
       return;
     }
+    if (parts.some(p => p.chord) && parts.every(p => !p.text.trim())){
+      const cells = parts.filter(p => p.chord).map(p => `<span class="chord-token"><span class="chord has">${esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span></span>`).join('');
+      out.push(`<div class="chord-line inst">${cells}</div>`);
+      return;
+    }
     const html = parts.map(p => `<span class="chord-token">${p.chord ? `<span class="chord has">${esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span>` : '<span class="chord">&nbsp;</span>'}<span class="lyric">${esc(p.text)}</span></span>`).join('');
     out.push(`<div class="chord-line">${html}</div>`);
   };
@@ -741,6 +748,22 @@ function parseFastInput(text){
   return data;
 }
 
+function loadStoredInstrumentals(chordMap){
+  const lines = draft.lyrics.split('\n');
+  Object.keys(chordMap).forEach(k => {
+    const li = Number(k);
+    if (lines[li] === undefined || lines[li].trim()) return;
+    let label = -1;
+    for (let j = li - 1; j >= 0; j--){ if (lineIsSection(lines[j])){ label = j; break; } }
+    if (label < 0 || !isInstrumentalSection(label)) return;
+    if (!draft.instrumentals[label]) draft.instrumentals[label] = [];
+    chordMap[k].forEach(c => draft.instrumentals[label].push(c.chord));
+  });
+  Object.keys(draft.instrumentals).forEach(k => {
+    while (draft.instrumentals[k].length < 4) draft.instrumentals[k].push('');
+  });
+}
+
 function openEditor(isNew, opts){
   opts = opts || {};
   const song = isNew ? null : currentSong();
@@ -758,6 +781,8 @@ function openEditor(isNew, opts){
     marks: song ? marksFromStored(parsed.lyrics, parsed.chordMap) : {},
     instrumentals: {}
   };
+  draft.keyConfirmed = draft.key;
+  loadStoredInstrumentals(parsed.chordMap);
   $('#fTitle').value = draft.title;
   $('#fArtist').value = draft.artist;
   $('#fKey').value = draft.key;
@@ -915,6 +940,58 @@ function convertNumberChord(value, li){
   }
   if (!suffix) suffix = DEGREE_QUALITY[degree];
   return noteAtDegree(root, DEGREE_STEPS[degree], prefersFlats(keyStr)) + suffix;
+}
+
+function transposeChordFull(chord, semis, flats){
+  if (!semis) return chord;
+  const m = String(chord).match(/^([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?$/);
+  if (!m || NOTE_INDEX[m[1]] === undefined) return chord;
+  const names = flats ? FLATS : SHARPS;
+  const shift = n => names[(NOTE_INDEX[n] + semis + 120) % 12];
+  return shift(m[1]) + m[2] + (m[3] && NOTE_INDEX[m[3]] !== undefined ? '/' + shift(m[3]) : '');
+}
+function draftHasChords(){
+  if (Object.values(draft.marks || {}).some(v => String(v).trim())) return true;
+  return Object.values(draft.instrumentals || {}).some(arr => Array.isArray(arr) && arr.some(v => String(v).trim()));
+}
+function applyKeyTranspose(oldKey, newKey){
+  const semis = (NOTE_INDEX[tonicOf(newKey)] - NOTE_INDEX[tonicOf(oldKey)] + 12) % 12;
+  const flats = prefersFlats(newKey);
+  Object.keys(draft.marks).forEach(k => { draft.marks[k] = transposeChordFull(draft.marks[k], semis, flats); });
+  Object.keys(draft.instrumentals || {}).forEach(k => {
+    draft.instrumentals[k] = draft.instrumentals[k].map(v => transposeChordFull(v, semis, flats));
+  });
+  draft.lyrics = draft.lyrics.split('\n').map(line => {
+    const kv = keyLineValue(line);
+    return kv ? '[Key: ' + transposeChordFull(kv, semis, flats) + ']' : line;
+  }).join('\n');
+  draft.originalLyrics = draft.lyrics;
+  $('#fLyrics').value = draft.lyrics;
+}
+function onKeyFieldChange(){
+  if (!draft) return;
+  collectDetails();
+  const newKey = draft.key;
+  const oldKey = (draft.keyConfirmed || '').trim();
+  if (newKey === oldKey) return;
+  const valid = k => /^[A-Ga-g]/.test(k) && tonicOf(k);
+  if (!oldKey || !newKey || !valid(oldKey) || !valid(newKey) || !draftHasChords()){ draft.keyConfirmed = newKey; return; }
+  const semis = (NOTE_INDEX[tonicOf(newKey)] - NOTE_INDEX[tonicOf(oldKey)] + 12) % 12;
+  if (!semis){ draft.keyConfirmed = newKey; return; }
+  const ov = document.createElement('div');
+  ov.className = 'key-overlay';
+  ov.innerHTML = `<div class="key-sheet"><h3>Key changed: ${esc(oldKey)} → ${esc(newKey)}</h3>
+    <p style="margin:0 0 14px;font-size:14px;color:var(--muted);line-height:1.45">This song already has chords. Change them to match the new key?</p>
+    <div class="key-row" style="flex-direction:column">
+      <button type="button" id="kcYes" class="on">Yes, change the chords</button>
+      <button type="button" id="kcNo">No, keep the chords as they are</button>
+      <button type="button" id="kcCancel">Cancel, go back to ${esc(oldKey)}</button>
+    </div></div>`;
+  document.body.appendChild(ov);
+  const close = () => ov.remove();
+  ov.querySelector('#kcYes').onclick = () => { close(); applyKeyTranspose(oldKey, newKey); draft.keyConfirmed = newKey; toast('Chords changed to ' + newKey); };
+  ov.querySelector('#kcNo').onclick = () => { close(); draft.keyConfirmed = newKey; };
+  ov.querySelector('#kcCancel').onclick = () => { close(); $('#fKey').value = oldKey; draft.key = oldKey; };
 }
 
 let sectionClipboard = null;
@@ -1567,6 +1644,7 @@ $$('[data-ins-key]').forEach(b => b.onclick = () => pickKey(k => addKeyChange(k,
 $$('[data-ins-type]').forEach(b => b.onclick = () => addInstrumentalSection(b.dataset.insType, $('#instPosition').value));
 $('#fTitle').addEventListener('input', () => { if (draft) draft.title = $('#fTitle').value.trim(); });
 $('#fArtist').addEventListener('input', () => { if (draft) draft.artist = $('#fArtist').value.trim(); });
+$('#fKey').addEventListener('change', onKeyFieldChange);
 $('#fKey').addEventListener('input', () => { if (draft) draft.key = $('#fKey').value.trim(); });
 $('#fTempo').addEventListener('input', () => { if (draft) draft.tempo = $('#fTempo').value.trim(); });
 $('#fLyrics').addEventListener('input', () => {
