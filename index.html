@@ -245,6 +245,10 @@
   .mark-toolbar .piano-panel.inline .piano-keys{flex:1;height:73px}
   .mark-toolbar .piano-panel.inline .pkey-w{padding-bottom:3px;font-size:11px}
   .mark-toolbar .piano-panel.inline .pkey-b{font-size:8px;padding-bottom:3px}
+  .mark-toolbar.floating{padding:6px 10px;gap:6px}
+  .mark-toolbar.floating .mt-label{display:none}
+  .mark-toolbar.floating button{flex:1;min-width:0;padding:7px 6px;font-size:14px;border-radius:9px}
+  .mark-toolbar.floating .piano-head button{flex:none}
 </style>
 </head>
 <body>
@@ -254,7 +258,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v5.2</span>
+        <span class="version">v5.4</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="menuBtn" aria-label="Menu">⋯</button>
@@ -393,10 +397,6 @@
       </div>
 
       <div class="wizard-step" id="step3">
-        <h3 class="wizard-heading">Enter the chords</h3>
-        <p class="wizard-sub">Type a chord above each marked spot. Press <strong>Enter</strong> on the keyboard to jump straight to the next box.</p>
-        <p class="wizard-sub" style="margin-top:-14px">Number chords work too: in C, <strong>1</strong> becomes C, <strong>2</strong> becomes Dm, <strong>4m</strong> becomes Fm, and <strong>7</strong> becomes Bb7-5. They follow the song key.</p>
-        <p class="wizard-sub" style="margin-top:-14px">For an intro, solo, or instrumental break, add a section label such as <strong>[Intro]</strong> on its own line in Step 1. It becomes a chords-only block here. Use <strong>Copy</strong> and <strong>Paste</strong> beside a section to reuse its chord pattern.</p>
         <div class="insert-section-box">
           <div class="insert-heading">Insert chords-only section</div>
           <select id="instPosition" class="insert-position"></select>
@@ -1589,7 +1589,7 @@ function renderChordEntry(){
             draft.marks[input.dataset.key] = converted;
           }
         }
-        if (idx < inputs.length - 1){ inputs[idx + 1].focus({preventScroll:true}); inputs[idx + 1].select(); positionMarkToolbar(true); }
+        if (idx < inputs.length - 1){ inputs[idx + 1].focus({preventScroll:true}); inputs[idx + 1].select(); }
         else input.blur();
       }
     });
@@ -1837,24 +1837,45 @@ function positionMarkToolbar(ensure){
   tb.style.top = top + 'px';
   if (ensure === true){
     const viewBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+    const unit = a.closest('.entry-unit') || a;
     const row = a.closest('.entry-line') || a.closest('.inst-row') || a.parentElement;
-    let next = row.nextElementSibling;
-    if (next && !next.classList.contains('entry-line')) next = next.nextElementSibling && next.nextElementSibling.classList.contains('entry-line') && !next.textContent.trim() ? next.nextElementSibling : null;
-    const aRect = a.getBoundingClientRect();
-    const rowRect = row.getBoundingClientRect();
-    const needTop = Math.min(aRect.top, rowRect.top);
-    const needBottom = (next ? next.getBoundingClientRect() : rowRect).bottom;
-    const minY = top + h + 10, maxY = viewBottom - 10;
+    const uRect = unit.getBoundingClientRect();
+    const firstVisualRow = line => {
+      const rs = [...line.children].map(c => c.getBoundingClientRect()).filter(r => r.height > 0);
+      if (!rs.length) return null;
+      const t0 = Math.min(...rs.map(r => r.top));
+      return Math.max(...rs.filter(r => Math.abs(r.top - t0) < 4).map(r => r.bottom));
+    };
+    let needBottom = uRect.bottom;
+    const below = [...row.children].map(c => c.getBoundingClientRect()).filter(r => r.height > 0 && r.top > uRect.top + 4);
+    if (below.length){
+      const t1 = Math.min(...below.map(r => r.top));
+      needBottom = Math.max(...below.filter(r => Math.abs(r.top - t1) < 4).map(r => r.bottom));
+    } else {
+      let next = row.nextElementSibling;
+      if (next && !next.classList.contains('entry-line') && !next.textContent.trim()) next = next.nextElementSibling;
+      if (next && next.classList.contains('entry-line')){
+        const nb = firstVisualRow(next);
+        if (nb !== null) needBottom = nb;
+      }
+    }
+    const minY = top + h + 6, maxY = viewBottom - 6;
     let delta = 0;
     if (needBottom > maxY) delta = needBottom - maxY;
-    if (needTop - delta < minY) delta = needTop - minY;
+    if (uRect.top - delta < minY) delta = uRect.top - minY;
     if (Math.abs(delta) > 1) window.scrollBy(0, delta);
   }
 }
-document.addEventListener('focusin', () => { setTimeout(positionMarkToolbar, 30); setTimeout(() => positionMarkToolbar(true), 120); });
+let ensureTimer = null;
+function scheduleEnsure(){
+  clearTimeout(ensureTimer);
+  ensureTimer = setTimeout(() => positionMarkToolbar(true), 160);
+}
+
+document.addEventListener('focusin', () => { setTimeout(positionMarkToolbar, 30); scheduleEnsure(); });
 document.addEventListener('focusout', () => setTimeout(positionMarkToolbar, 300));
 if (window.visualViewport){
-  window.visualViewport.addEventListener('resize', () => positionMarkToolbar(true));
+  window.visualViewport.addEventListener('resize', scheduleEnsure);
   window.visualViewport.addEventListener('scroll', positionMarkToolbar);
 }
 window.addEventListener('scroll', () => { if ($('#markToolbar').classList.contains('floating')) positionMarkToolbar(); }, {passive:true});
@@ -2034,7 +2055,7 @@ setupPiano($('#pianoPanel'));
 setupPiano(panel3);
 updateOctave();
 $('#pianoBtn').onclick = () => { $('#pianoPanel').classList.toggle('open'); $('#pianoBtn').classList.toggle('on'); };
-$('#markPiano').onclick = () => { panel3.classList.toggle('open'); $('#markPiano').classList.toggle('on'); setTimeout(positionMarkToolbar, 0); };
+$('#markPiano').onclick = () => { panel3.classList.toggle('open'); $('#markPiano').classList.toggle('on'); setTimeout(positionMarkToolbar, 0); scheduleEnsure(); };
 $('#markPiano').addEventListener('mousedown', e => e.preventDefault());
 
 renderLibrary();
