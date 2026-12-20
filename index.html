@@ -229,7 +229,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v4.3</span>
+        <span class="version">v4.4</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="menuBtn" aria-label="Menu">⋯</button>
@@ -1054,6 +1054,8 @@ function draftHasChords(){
   return Object.values(draft.instrumentals || {}).some(arr => Array.isArray(arr) && arr.some(v => String(v).trim()));
 }
 function applyKeyTranspose(oldKey, newKey){
+  collectDetails();
+  if (draft.lyrics !== draft.originalLyrics) remapDraftByDiff(draft.originalLyrics, draft.lyrics);
   const semis = (NOTE_INDEX[tonicOf(newKey)] - NOTE_INDEX[tonicOf(oldKey)] + 12) % 12;
   const flats = prefersFlats(newKey);
   Object.keys(draft.marks).forEach(k => { draft.marks[k] = transposeChordFull(draft.marks[k], semis, flats); });
@@ -1361,7 +1363,6 @@ function insertSectionAtCursor(label){
   const text = (needsBreak ? '\n' : '') + '[' + label + ']\n';
   ta.setRangeText(text, start, end, 'end');
   draft.lyrics = ta.value;
-  draft.originalLyrics = draft.lyrics;
   ta.focus();
 }
 
@@ -1765,7 +1766,6 @@ $('#fTempo').addEventListener('input', () => { if (draft) draft.tempo = $('#fTem
 $('#fLyrics').addEventListener('input', () => {
   if (!draft) return;
   draft.lyrics = $('#fLyrics').value;
-  draft.originalLyrics = draft.lyrics;
 });
 $('#fastToggle').onclick = () => $('#fastPanel').classList.toggle('hidden');
 $('#fastCancel').onclick = () => $('#fastPanel').classList.add('hidden');
