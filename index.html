@@ -96,7 +96,6 @@
   .sheet p{margin:0 0 18px;color:var(--muted);font-size:13px;line-height:1.5}
   .sheet-actions{display:grid;gap:8px}
   .sheet-actions button{padding:14px;border-radius:13px;background:var(--surface);border:1px solid var(--line);font-weight:650;font-size:15px;text-align:left}
-  .sheet-actions button.destructive{color:#c0392b}
   .toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:#191817;color:#fff;padding:11px 16px;border-radius:12px;font-size:13px;font-weight:600;opacity:0;pointer-events:none;transition:.2s;z-index:80;white-space:nowrap}
   .toast.show{opacity:1;transform:translate(-50%,0)}
   .hidden{display:none!important}
@@ -189,7 +188,7 @@
   .mark-toolbar button:active{background:var(--accent-soft);color:var(--accent)}
   .mark-toolbar button.danger{color:#c0392b;font-size:13px}
   #markToolbarSlot{position:sticky;top:60px;z-index:15}
-  .mark-toolbar.floating{position:fixed;left:0;right:0;top:auto;padding:8px 16px;border-top:1px solid var(--line);border-bottom:0;box-shadow:0 -4px 16px rgba(0,0,0,.12);z-index:50}
+  .mark-toolbar.floating{position:fixed;left:0;right:0;top:auto;padding:8px 16px;border-top:0;border-bottom:1px solid var(--line);box-shadow:0 4px 16px rgba(0,0,0,.12);z-index:50}
   .section-note{display:flex;align-items:center;gap:8px;margin:-2px 0 12px;padding:7px 11px;border-left:4px solid var(--accent);border-radius:4px 10px 10px 4px;background:var(--accent-soft);color:var(--accent);font-size:.82em;font-weight:650;line-height:1.35}
   .note-tag{flex:none;padding:2px 7px;border-radius:6px;background:var(--accent);color:#fff;font-size:.72em;font-weight:800;letter-spacing:.08em}
   .note-input{width:100%;padding:13px;border-radius:12px;border:1px solid var(--line);background:var(--surface2);color:var(--text);font-size:16px;margin-bottom:12px}
@@ -199,8 +198,6 @@
   .chords-only .chord.has{padding-right:0}
   .chord-line.inst{gap:0}
   .chord-line.inst .chord-token{width:4.6em;min-width:4.6em;flex:none}
-  .chord{white-space:pre}
-  .chord-input{min-width:62px}
   .piano-fab{position:fixed;left:calc(18px + env(safe-area-inset-left));bottom:calc(20px + env(safe-area-inset-bottom));width:52px;height:52px;border-radius:17px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);z-index:30;font-size:24px;display:grid;place-items:center}
   .piano-fab:active,.piano-fab.on{background:var(--accent-soft)}
   .piano-panel{display:none;position:fixed;left:calc(14px + env(safe-area-inset-left));right:calc(14px + env(safe-area-inset-right));bottom:calc(84px + env(safe-area-inset-bottom));z-index:30;background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:0 12px 32px rgba(0,0,0,.2);padding:10px 10px 12px;touch-action:manipulation;-webkit-user-select:none;user-select:none}
@@ -220,6 +217,34 @@
   .mark-toolbar .piano-panel.inline .piano-keys{height:110px}
   .mark-toolbar .piano-panel.inline .piano-head{margin-bottom:6px}
   .mark-toolbar .piano-panel.inline .piano-head button{background:var(--surface);min-width:40px;padding:0;border:0}
+  .song-card{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+  .sel-dot{display:none;width:24px;height:24px;border-radius:50%;border:2px solid var(--line);flex:none;margin-top:1px;place-items:center;font-size:14px;color:#fff;font-weight:800}
+  .select-mode .sel-dot{display:grid}
+  .song-card.sel{border-color:var(--accent);background:var(--accent-soft)}
+  .song-card.sel .sel-dot{background:var(--accent);border-color:var(--accent)}
+  .fav-star{color:#e0a100;margin-left:6px;font-size:.85em}
+  .sel-bar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:45;background:var(--surface);border-top:1px solid var(--line);padding:8px 12px calc(10px + env(safe-area-inset-bottom));box-shadow:0 -8px 24px rgba(0,0,0,.12)}
+  .select-mode .sel-bar{display:block}
+  .select-mode .fab,.select-mode .piano-fab,.select-mode .piano-panel{display:none!important}
+  .select-mode .content{padding-bottom:130px}
+  .sel-count{text-align:center;font-size:12px;font-weight:750;color:var(--muted);margin-bottom:8px}
+  .sel-actions{display:flex;gap:6px}
+  .sel-actions button{flex:1;height:42px;border-radius:12px;background:var(--surface2);color:var(--text);font-size:13px;font-weight:750;padding:0 4px}
+  .sel-actions button.danger{color:#c0392b}
+  .sel-actions button:disabled{opacity:.4}
+  .sel-actions #selDone{background:var(--accent);color:#fff}
+  .chord{white-space:pre}
+  .chord-input{min-width:62px}
+  .sheet-actions button.destructive{color:#c0392b}
+  .mark-toolbar .piano-panel.inline{padding:6px}
+  .mark-toolbar .piano-panel.inline.open{display:flex;gap:8px;align-items:stretch}
+  .mark-toolbar .piano-panel.inline .piano-head{flex-direction:column;justify-content:space-between;gap:3px;width:56px;margin:0}
+  .mark-toolbar .piano-panel.inline .piano-head button{width:100%;height:23px;font-size:17px;border-radius:8px}
+  .mark-toolbar .piano-panel.inline .oct-up{order:-1}
+  .mark-toolbar .piano-panel.inline .piano-oct{min-width:0;font-size:10px;line-height:1.1}
+  .mark-toolbar .piano-panel.inline .piano-keys{flex:1;height:73px}
+  .mark-toolbar .piano-panel.inline .pkey-w{padding-bottom:3px;font-size:11px}
+  .mark-toolbar .piano-panel.inline .pkey-b{font-size:8px;padding-bottom:3px}
 </style>
 </head>
 <body>
@@ -229,7 +254,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v4.4</span>
+        <span class="version">v4.9</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="menuBtn" aria-label="Menu">⋯</button>
@@ -241,6 +266,16 @@
       </div>
       <div id="songList" class="song-list"></div>
       <button class="fab" id="addBtn" aria-label="Add song">+</button>
+      <div class="sel-bar" id="selBar">
+        <div class="sel-count" id="selCount">0 selected</div>
+        <div class="sel-actions">
+          <button type="button" id="selAll">All</button>
+          <button type="button" id="selFav">★ Favorite</button>
+          <button type="button" id="selExport">Export</button>
+          <button type="button" id="selDelete" class="danger">Delete</button>
+          <button type="button" id="selDone">Done</button>
+        </div>
+      </div>
       <button class="piano-fab" id="pianoBtn" aria-label="Piano">🎹</button>
       <div class="piano-panel" id="pianoPanel">
         <div class="piano-head">
@@ -396,6 +431,7 @@
   <h3>Your songbook</h3>
   <p>Everything is saved on this device. Export a backup before clearing your browser data.</p>
   <div class="sheet-actions">
+    <button id="selectBtn">Select songs</button>
     <button id="exportBtn">Export songbook (.json)</button>
     <button id="importBtn">Import songbook</button>
     <button id="themeBtn">Toggle light / dark</button>
@@ -475,17 +511,20 @@ function toast(msg){
 function renderLibrary(){
   const q = $('#search').value.trim().toLowerCase();
   const list = songs.filter(s => !q || (s.title + ' ' + (s.artist||'')).toLowerCase().includes(q));
+  visibleIds = list.map(s => s.id);
   const el = $('#songList');
   if (!list.length){
     el.innerHTML = `<div class="empty">${songs.length ? 'No songs match your search.' : 'No songs yet. Tap + to add your first song.'}</div>`;
+    updateSelBar();
     return;
   }
   el.innerHTML = list.map(s => {
     const preview = (s.content || '').replace(/\[[^\]]*\]/g,'').replace(/\n+/g,' · ').trim();
-    return `<button class="song-card" data-id="${s.id}">
+    return `<button class="song-card${selected.has(s.id) ? ' sel' : ''}" data-id="${s.id}">
       <div class="song-top">
+        <span class="sel-dot">${selected.has(s.id) ? '✓' : ''}</span>
         <div style="flex:1;min-width:0">
-          <h3 class="song-title">${esc(s.title)}</h3>
+          <h3 class="song-title">${esc(s.title)}${s.favorite ? '<span class="fav-star">★</span>' : ''}</h3>
           ${s.artist ? `<div class="song-artist">${esc(s.artist)}</div>` : ''}
         </div>
         ${s.key ? `<span class="key-badge">${esc(s.key)}</span>` : ''}
@@ -493,7 +532,47 @@ function renderLibrary(){
       ${preview ? `<div class="song-preview">${esc(preview)}</div>` : ''}
     </button>`;
   }).join('');
-  el.querySelectorAll('.song-card').forEach(b => b.onclick = () => openSong(b.dataset.id));
+  el.querySelectorAll('.song-card').forEach(b => {
+    b.onclick = () => {
+      if (Date.now() < suppressTapUntil) return;
+      if (selectMode) toggleSelected(b.dataset.id);
+      else openSong(b.dataset.id);
+    };
+    let timer = null;
+    b.addEventListener('pointerdown', () => {
+      if (selectMode) return;
+      timer = setTimeout(() => { suppressTapUntil = Date.now() + 700; enterSelect(b.dataset.id); }, 550);
+    });
+    ['pointerup','pointerleave','pointercancel'].forEach(ev => b.addEventListener(ev, () => clearTimeout(timer)));
+    b.addEventListener('contextmenu', e => e.preventDefault());
+  });
+  updateSelBar();
+}
+let selectMode = false, selected = new Set(), visibleIds = [], suppressTapUntil = 0;
+function updateSelBar(){
+  const n = selected.size;
+  $('#selCount').textContent = n ? n + ' selected' : 'Tap songs to select';
+  const chosen = songs.filter(s => selected.has(s.id));
+  $('#selFav').textContent = chosen.length && chosen.every(s => s.favorite) ? '☆ Unfavorite' : '★ Favorite';
+  ['selFav','selExport','selDelete'].forEach(id => $('#' + id).disabled = !n);
+  $('#selAll').textContent = visibleIds.length && visibleIds.every(id => selected.has(id)) ? 'None' : 'All';
+}
+function enterSelect(id){
+  selectMode = true;
+  selected = new Set(id ? [id] : []);
+  $('#screen-library').classList.add('select-mode');
+  closeMenu();
+  renderLibrary();
+}
+function exitSelect(){
+  selectMode = false;
+  selected = new Set();
+  $('#screen-library').classList.remove('select-mode');
+  renderLibrary();
+}
+function toggleSelected(id){
+  if (selected.has(id)) selected.delete(id); else selected.add(id);
+  renderLibrary();
 }
 
 function currentSong(){ return songs.find(s => s.id === currentId); }
@@ -1658,9 +1737,21 @@ function importSongs(file){
     try {
       const data = JSON.parse(reader.result);
       if (!Array.isArray(data)) throw new Error();
-      if (!confirm('Import ' + data.length + ' songs? This will replace your current songbook.')) return;
-      songs = data.filter(s => s && s.title).map(s => ({id:s.id || uid(), title:s.title, artist:s.artist || '', key:s.key || '', tempo:s.tempo || '', content:s.content || ''}));
-      save(); renderLibrary(); closeMenu(); toast('Songbook imported');
+      const incoming = data.filter(s => s && s.title).map(s => ({id:s.id || uid(), title:s.title, artist:s.artist || '', key:s.key || '', tempo:s.tempo || '', content:s.content || '', favorite:!!s.favorite}));
+      if (!confirm('Import ' + incoming.length + ' songs? Your existing songs will be kept.')) return;
+      let added = 0, skipped = 0;
+      incoming.forEach(s => {
+        const same = songs.find(x => x.id === s.id);
+        if (same){
+          if (same.title === s.title && same.artist === s.artist && same.key === s.key && same.tempo === s.tempo && same.content === s.content){ skipped++; return; }
+          s.id = uid();
+          s.title = s.title + ' (imported)';
+        }
+        songs.unshift(s);
+        added++;
+      });
+      save(); renderLibrary(); closeMenu();
+      toast(added + ' added' + (skipped ? ', ' + skipped + ' already in your songbook' : ''));
     } catch(e){ toast('That file is not a valid songbook'); }
   };
   reader.readAsText(file);
@@ -1721,7 +1812,7 @@ $('#saveSongBtn').onclick = saveWizard;
 $$('[data-step]').forEach(b => b.onclick = () => goStep(Number(b.dataset.step)));
 $$('.step-pill').forEach(p => p.onclick = () => goStep(Number(p.dataset.pill)));
 $$('[data-lyric-section]').forEach(b => b.onclick = () => insertSectionAtCursor(b.dataset.lyricSection));
-function positionMarkToolbar(){
+function positionMarkToolbar(ensure){
   const tb = $('#markToolbar'), slot = $('#markToolbarSlot');
   if (!tb || !slot) return;
   const a = document.activeElement;
@@ -1740,10 +1831,19 @@ function positionMarkToolbar(){
   }
   const vv = window.visualViewport;
   const h = tb.offsetHeight;
-  const top = vv ? vv.offsetTop + vv.height - h : window.innerHeight - h;
+  const bar = $('#editorBarTitle') && $('#editorBarTitle').closest('.topbar');
+  const viewTop = vv ? vv.offsetTop : 0;
+  const top = Math.max(viewTop, bar ? bar.getBoundingClientRect().bottom : 0);
   tb.style.top = top + 'px';
+  if (ensure === true){
+    const r = a.getBoundingClientRect();
+    const viewBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+    const minY = top + h + 8, maxY = viewBottom - r.height - 8;
+    if (r.top < minY) window.scrollBy(0, r.top - minY);
+    else if (r.top > maxY) window.scrollBy(0, r.top - maxY);
+  }
 }
-document.addEventListener('focusin', () => { setTimeout(positionMarkToolbar, 30); setTimeout(positionMarkToolbar, 350); });
+document.addEventListener('focusin', () => { setTimeout(positionMarkToolbar, 30); setTimeout(() => positionMarkToolbar(true), 350); });
 document.addEventListener('focusout', () => setTimeout(positionMarkToolbar, 80));
 if (window.visualViewport){
   window.visualViewport.addEventListener('resize', positionMarkToolbar);
@@ -1802,6 +1902,42 @@ $('#scrollBtn').onclick = toggleScroll;
 $('#numBtn').onclick = () => { numberMode = !numberMode; renderLyrics(); };
 $('#lyricBtn').onclick = () => { hideLyrics = !hideLyrics; renderLyrics(); };
 $('#exportBtn').onclick = exportSongs;
+$('#selectBtn').onclick = () => enterSelect();
+$('#selDone').onclick = exitSelect;
+$('#selAll').onclick = () => {
+  const all = visibleIds.length && visibleIds.every(id => selected.has(id));
+  visibleIds.forEach(id => all ? selected.delete(id) : selected.add(id));
+  renderLibrary();
+};
+$('#selFav').onclick = () => {
+  const chosen = songs.filter(s => selected.has(s.id));
+  if (!chosen.length) return;
+  const makeFav = !chosen.every(s => s.favorite);
+  chosen.forEach(s => { s.favorite = makeFav; });
+  save(); renderLibrary();
+  toast(makeFav ? 'Added to favorites' : 'Removed from favorites');
+};
+$('#selExport').onclick = () => {
+  const chosen = songs.filter(s => selected.has(s.id));
+  if (!chosen.length) return;
+  const blob = new Blob([JSON.stringify(chosen, null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'band-book-selected-' + new Date().toISOString().slice(0,10) + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast(chosen.length + ' song' + (chosen.length > 1 ? 's' : '') + ' exported');
+};
+$('#selDelete').onclick = () => {
+  const n = selected.size;
+  if (!n || !confirm('Delete ' + n + ' selected song' + (n > 1 ? 's' : '') + '? This cannot be undone.')) return;
+  songs = songs.filter(s => !selected.has(s.id));
+  selected.forEach(id => { delete viewPrefs[id]; });
+  try { localStorage.setItem(PREFS_KEY, JSON.stringify(viewPrefs)); } catch(e){}
+  save();
+  exitSelect();
+  toast(n + ' song' + (n > 1 ? 's' : '') + ' deleted');
+};
 $('#importBtn').onclick = () => $('#importFile').click();
 $('#importFile').onchange = e => { if (e.target.files[0]) importSongs(e.target.files[0]); e.target.value = ''; };
 $('#themeBtn').onclick = () => {
