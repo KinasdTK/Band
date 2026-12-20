@@ -222,6 +222,9 @@
   .chord{white-space:pre}
   .chord-input{min-width:62px}
   .sheet-actions button.destructive{color:#c0392b}
+  html.lock-step3,html.lock-step3 body{overflow:hidden;overscroll-behavior:none}
+  #screen-editor.step3-on .entry-box{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  #screen-editor.kb-open .step-track,#screen-editor.kb-open .insert-section-box,#screen-editor.kb-open #step3 .wizard-actions{display:none}
 </style>
 </head>
 <body>
@@ -231,7 +234,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v5.5</span>
+        <span class="version">v5.6</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="menuBtn" aria-label="Menu">⋯</button>
@@ -459,11 +462,37 @@ function save(){
 function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
 function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
+function layoutStep3(){
+  const scr = $('#screen-editor'), s3 = $('#step3'), box = $('#entryLyrics');
+  const on = scr.classList.contains('active') && s3.classList.contains('active');
+  document.documentElement.classList.toggle('lock-step3', on);
+  scr.classList.toggle('step3-on', on);
+  if (!on){ scr.classList.remove('kb-open'); box.style.height = ''; return; }
+  const vv = window.visualViewport;
+  const a = document.activeElement;
+  const typing = !!(a && a.classList && a.classList.contains('chord-input'));
+  const kbShown = vv ? window.innerHeight - vv.height > 120 : false;
+  scr.classList.toggle('kb-open', typing || kbShown);
+  if (window.scrollY) window.scrollTo(0, 0);
+  const vh = vv ? vv.height : window.innerHeight;
+  const actions = s3.querySelector('.wizard-actions');
+  const actionsH = actions && actions.offsetHeight ? actions.offsetHeight + 18 : 0;
+  const top = box.getBoundingClientRect().top;
+  box.style.height = Math.max(120, vh - top - actionsH - 12) + 'px';
+}
+if (window.visualViewport){
+  window.visualViewport.addEventListener('resize', layoutStep3);
+  window.visualViewport.addEventListener('scroll', () => { if ($('#screen-editor').classList.contains('step3-on')) layoutStep3(); });
+}
+window.addEventListener('resize', layoutStep3);
+document.addEventListener('focusin', () => setTimeout(layoutStep3, 0));
+document.addEventListener('focusout', () => setTimeout(layoutStep3, 150));
 function show(screen){
   $$('.screen').forEach(s => s.classList.remove('active'));
   $('#screen-' + screen).classList.add('active');
   window.scrollTo(0,0);
   if (screen !== 'viewer') stopScroll();
+  layoutStep3();
 }
 function toast(msg){
   const t = $('#toast');
@@ -971,6 +1000,7 @@ function goStep(n, opts){
   $('#wizardSaveBtn').classList.toggle('hidden', n !== 3);
   $('#editorBarTitle').textContent = (draft.id ? 'Edit song' : 'New song') + ' · ' + n + ' of 3';
   window.scrollTo(0,0);
+  layoutStep3();
   if (n === 3 && !opts.noFocus){
     setTimeout(() => {
       const first = document.querySelector('.chord-input');
