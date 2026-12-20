@@ -237,6 +237,13 @@
   .insert-body{margin-top:10px}
   .insert-section-box.collapsed .insert-body{display:none}
   .insert-section-box.collapsed .insert-toggle svg{transform:rotate(180deg)}
+  .piano-box .piano-panel.step-piano{display:flex;gap:8px;align-items:stretch;position:static;box-shadow:none;border:0;background:none;padding:0;border-radius:0}
+  .step-piano .piano-head{flex-direction:column;justify-content:space-between;gap:4px;width:58px;margin:0}
+  .step-piano .piano-head button{width:100%;height:30px;font-size:18px}
+  .step-piano .oct-up{order:-1}
+  .step-piano .piano-oct{min-width:0;font-size:10px;line-height:1.1}
+  .step-piano .piano-keys{flex:1;height:110px}
+  .insert-section-box.collapsed .insert-body{display:none}
 </style>
 </head>
 <body>
@@ -246,7 +253,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v5.9</span>
+        <span class="version">v6.0</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -400,6 +407,19 @@
           </div>
         </div>
         <div class="entry-box" id="entryLyrics"></div>
+        <div class="insert-section-box piano-box" style="margin-top:12px">
+          <button type="button" class="insert-toggle" id="pianoToggle" aria-expanded="true"><span>Piano</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg></button>
+          <div class="insert-body">
+            <div class="piano-panel step-piano" id="pianoPanel3">
+              <div class="piano-head">
+                <button type="button" class="oct-down" aria-label="Octave down">−</button>
+                <span class="piano-oct oct-label">Octave 4</span>
+                <button type="button" class="oct-up" aria-label="Octave up">+</button>
+              </div>
+              <div class="piano-keys"></div>
+            </div>
+          </div>
+        </div>
         <div class="wizard-actions">
           <button class="secondary" data-step="2">Back</button>
           <button class="primary" id="saveSongBtn">Save song</button>
@@ -1682,6 +1702,13 @@ function setInsertCollapsed(c){
 }
 $('#insertToggle').onclick = () => setInsertCollapsed(!$('#insertToggle').closest('.insert-section-box').classList.contains('collapsed'));
 if (localStorage.getItem('bandbook.insertcollapsed') === '1') setInsertCollapsed(true);
+function setPianoCollapsed(c){
+  $('#pianoToggle').closest('.insert-section-box').classList.toggle('collapsed', c);
+  $('#pianoToggle').setAttribute('aria-expanded', c ? 'false' : 'true');
+  try { localStorage.setItem('bandbook.pianocollapsed', c ? '1' : '0'); } catch(e){}
+}
+$('#pianoToggle').onclick = () => setPianoCollapsed(!$('#pianoToggle').closest('.insert-section-box').classList.contains('collapsed'));
+if (localStorage.getItem('bandbook.pianocollapsed') === '1') setPianoCollapsed(true);
 $('#favFilterBtn').onclick = () => {
   favOnly = !favOnly;
   try { localStorage.setItem('bandbook.favonly', favOnly ? '1' : '0'); } catch(e){}
@@ -1908,6 +1935,7 @@ function setupPiano(panel){
 }
 function updateOctave(){ document.querySelectorAll('.oct-label').forEach(el => el.textContent = 'Octave ' + pianoOctave); }
 setupPiano($('#pianoPanel'));
+setupPiano($('#pianoPanel3'));
 updateOctave();
 $('#pianoBtn').onclick = () => { $('#pianoPanel').classList.toggle('open'); $('#pianoBtn').classList.toggle('on'); };
 
