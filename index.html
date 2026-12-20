@@ -253,7 +253,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v6.0</span>
+        <span class="version">v6.2</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -1702,6 +1702,18 @@ function setInsertCollapsed(c){
 }
 $('#insertToggle').onclick = () => setInsertCollapsed(!$('#insertToggle').closest('.insert-section-box').classList.contains('collapsed'));
 if (localStorage.getItem('bandbook.insertcollapsed') === '1') setInsertCollapsed(true);
+(function(){
+  const s3 = $('#step3');
+  let lastTap = 0;
+  s3.addEventListener('touchend', e => {
+    const now = Date.now();
+    if (now - lastTap < 350 && e.cancelable) e.preventDefault();
+    lastTap = now;
+  }, { passive: false });
+  s3.addEventListener('dblclick', e => {
+    e.preventDefault();
+  });
+})();
 function setPianoCollapsed(c){
   $('#pianoToggle').closest('.insert-section-box').classList.toggle('collapsed', c);
   $('#pianoToggle').setAttribute('aria-expanded', c ? 'false' : 'true');
