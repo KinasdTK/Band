@@ -121,10 +121,10 @@
   .wizard-actions{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:stretch;margin-top:18px}
   .secondary{padding:14px 18px;border-radius:15px;background:var(--surface);border:1px solid var(--line);font-weight:700;font-size:15px}
   .entry-box{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:20px 12px;box-shadow:var(--shadow);overflow-x:auto}
-  .entry-line{display:flex;flex-wrap:wrap;align-items:flex-end;margin-bottom:16px;min-height:48px;font-size:18px;line-height:1.5}
+  .entry-line{display:flex;flex-wrap:wrap;align-items:flex-end;margin-bottom:16px;min-height:48px;font-size:12px;line-height:1.5}
   .entry-unit{display:inline-flex;flex-direction:column;align-items:center;flex:none}
   .entry-space{display:inline-block;flex:none;width:.34em}
-  .chord-input{width:62px;height:30px;margin-bottom:3px;padding:3px 4px;border-radius:7px;border:1px solid var(--accent);background:var(--accent-soft);color:var(--accent);font-size:14px;font-weight:750;text-align:center;outline:none}
+  .chord-input{width:62px;height:30px;margin-bottom:3px;padding:3px 4px;border-radius:7px;border:1px solid var(--accent);background:var(--accent-soft);color:var(--accent);font-size:12px;font-weight:750;text-align:center;outline:none}
   .chord-input:focus{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent)}
   .chord-input::placeholder{color:var(--muted);font-weight:500}
   .chord-slot{display:block;height:33px}
@@ -254,7 +254,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v4.9</span>
+        <span class="version">v5.1</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="menuBtn" aria-label="Menu">⋯</button>
@@ -1836,17 +1836,25 @@ function positionMarkToolbar(ensure){
   const top = Math.max(viewTop, bar ? bar.getBoundingClientRect().bottom : 0);
   tb.style.top = top + 'px';
   if (ensure === true){
-    const r = a.getBoundingClientRect();
     const viewBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
-    const minY = top + h + 8, maxY = viewBottom - r.height - 8;
-    if (r.top < minY) window.scrollBy(0, r.top - minY);
-    else if (r.top > maxY) window.scrollBy(0, r.top - maxY);
+    const row = a.closest('.entry-line') || a.closest('.inst-row') || a.parentElement;
+    let next = row.nextElementSibling;
+    if (next && !next.classList.contains('entry-line')) next = next.nextElementSibling && next.nextElementSibling.classList.contains('entry-line') && !next.textContent.trim() ? next.nextElementSibling : null;
+    const aRect = a.getBoundingClientRect();
+    const rowRect = row.getBoundingClientRect();
+    const needTop = Math.min(aRect.top, rowRect.top);
+    const needBottom = (next ? next.getBoundingClientRect() : rowRect).bottom;
+    const minY = top + h + 10, maxY = viewBottom - 10;
+    let delta = 0;
+    if (needBottom > maxY) delta = needBottom - maxY;
+    if (needTop - delta < minY) delta = needTop - minY;
+    if (Math.abs(delta) > 1) window.scrollBy(0, delta);
   }
 }
-document.addEventListener('focusin', () => { setTimeout(positionMarkToolbar, 30); setTimeout(() => positionMarkToolbar(true), 350); });
+document.addEventListener('focusin', () => { setTimeout(positionMarkToolbar, 30); setTimeout(() => positionMarkToolbar(true), 350); setTimeout(() => positionMarkToolbar(true), 700); });
 document.addEventListener('focusout', () => setTimeout(positionMarkToolbar, 80));
 if (window.visualViewport){
-  window.visualViewport.addEventListener('resize', positionMarkToolbar);
+  window.visualViewport.addEventListener('resize', () => positionMarkToolbar(true));
   window.visualViewport.addEventListener('scroll', positionMarkToolbar);
 }
 window.addEventListener('scroll', () => { if ($('#markToolbar').classList.contains('floating')) positionMarkToolbar(); }, {passive:true});
