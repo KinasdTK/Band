@@ -213,6 +213,13 @@
   .pkey-w.down{background:var(--accent-soft);color:var(--accent)}
   .pkey-b{position:absolute;top:0;width:calc(100% / 7 * .6);height:62%;transform:translateX(-50%);background:#191817;border-radius:0 0 6px 6px;z-index:2;display:flex;align-items:flex-end;justify-content:center;padding-bottom:6px;font-size:10px;font-weight:700;color:#bbb}
   .pkey-b.down{background:var(--accent);color:#fff}
+  .mark-toolbar{flex-wrap:wrap}
+  .mark-toolbar button.on{background:var(--accent-soft);color:var(--accent)}
+  .mark-toolbar .piano-panel.inline{position:static;display:none;flex:0 0 100%;width:100%;box-shadow:none;border-radius:14px;margin-top:2px;padding:8px 8px 10px;background:var(--surface2)}
+  .mark-toolbar .piano-panel.inline.open{display:block}
+  .mark-toolbar .piano-panel.inline .piano-keys{height:110px}
+  .mark-toolbar .piano-panel.inline .piano-head{margin-bottom:6px}
+  .mark-toolbar .piano-panel.inline .piano-head button{background:var(--surface);min-width:40px;padding:0;border:0}
 </style>
 </head>
 <body>
@@ -222,7 +229,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v4.2</span>
+        <span class="version">v4.3</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="menuBtn" aria-label="Menu">⋯</button>
@@ -237,11 +244,11 @@
       <button class="piano-fab" id="pianoBtn" aria-label="Piano">🎹</button>
       <div class="piano-panel" id="pianoPanel">
         <div class="piano-head">
-          <button type="button" id="octDown" aria-label="Octave down">−</button>
-          <span class="piano-oct" id="octLabel">Octave 4</span>
-          <button type="button" id="octUp" aria-label="Octave up">+</button>
+          <button type="button" class="oct-down" aria-label="Octave down">−</button>
+          <span class="piano-oct oct-label">Octave 4</span>
+          <button type="button" class="oct-up" aria-label="Octave up">+</button>
         </div>
-        <div class="piano-keys" id="pianoKeys"></div>
+        <div class="piano-keys"></div>
       </div>
     </div>
   </section>
@@ -370,6 +377,7 @@
           <span class="mt-label">Marked word</span>
           <button type="button" id="markLeft" aria-label="Move marked word left">◀</button>
           <button type="button" id="markRight" aria-label="Move marked word right">▶</button>
+          <button type="button" id="markPiano" aria-label="Piano">🎹</button>
           <button type="button" id="markAdd">+ Chord</button>
           <button type="button" id="markDel" class="danger">Delete</button>
         </div></div>
@@ -835,6 +843,58 @@ function collectDetails(){
   draft.lyrics = $('#fLyrics').value;
 }
 
+function mapLinesByDiff(oldLines, newLines){
+  const n = oldLines.length, m = newLines.length;
+  const dp = Array.from({length: n + 1}, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--){
+    for (let j = m - 1; j >= 0; j--){
+      dp[i][j] = oldLines[i] === newLines[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const map = new Map();
+  const exact = new Set();
+  const anchors = [[-1, -1]];
+  let i = 0, j = 0;
+  while (i < n && j < m){
+    if (oldLines[i] === newLines[j]){ map.set(i, j); exact.add(i); anchors.push([i, j]); i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) i++;
+    else j++;
+  }
+  anchors.push([n, m]);
+  for (let a = 0; a < anchors.length - 1; a++){
+    const [i0, j0] = anchors[a], [i1, j1] = anchors[a + 1];
+    if (i1 - i0 === j1 - j0){
+      for (let k = 1; k < i1 - i0; k++) map.set(i0 + k, j0 + k);
+    }
+  }
+  return {map, exact};
+}
+function remapDraftByDiff(oldText, newText){
+  const oldLines = oldText.split('\n'), newLines = newText.split('\n');
+  const {map, exact} = mapLinesByDiff(oldLines, newLines);
+  const marks = {};
+  Object.keys(draft.marks).forEach(key => {
+    const mm = key.match(/^l(\d+)t(\d+)$/);
+    if (!mm) return;
+    const oi = Number(mm[1]), ti = Number(mm[2]);
+    if (!map.has(oi)) return;
+    const nj = map.get(oi);
+    if (!exact.has(oi)){
+      const ot = tokensForLine(oldLines[oi])[ti], nt = tokensForLine(newLines[nj])[ti];
+      if (!ot || !nt || ot.text !== nt.text || nt.space) return;
+    }
+    marks['l' + nj + 't' + ti] = draft.marks[key];
+  });
+  const inst = {};
+  Object.keys(draft.instrumentals || {}).forEach(key => {
+    const oi = Number(key);
+    if (map.has(oi)) inst[map.get(oi)] = draft.instrumentals[key];
+  });
+  draft.marks = marks;
+  draft.instrumentals = inst;
+  draft.originalLyrics = newText;
+}
+
 function goStep(n, opts){
   opts = opts || {};
   if (n === 1){
@@ -847,6 +907,7 @@ function goStep(n, opts){
   if (n > 1){
     collectDetails();
     if (!draft.title){ toast('Please add a title'); goStep(1); $('#fTitle').focus(); return; }
+    if (draft.lyrics !== draft.originalLyrics) remapDraftByDiff(draft.originalLyrics, draft.lyrics);
   }
   if (n === 2){
     if (draft.lyrics !== draft.originalLyrics){
@@ -1790,8 +1851,8 @@ function playNote(semi){
     osc.stop(now + 1.7);
   });
 }
-function buildPiano(){
-  const box = $('#pianoKeys');
+function setupPiano(panel){
+  const box = panel.querySelector('.piano-keys');
   box.innerHTML = '';
   PIANO_NOTES.filter(k => k.w).forEach(k => {
     const el = document.createElement('div');
@@ -1816,13 +1877,21 @@ function buildPiano(){
     });
     ['pointerup','pointerleave','pointercancel'].forEach(ev => el.addEventListener(ev, () => el.classList.remove('down')));
   });
+  panel.querySelector('.oct-down').onclick = () => { if (pianoOctave > 1){ pianoOctave--; updateOctave(); } };
+  panel.querySelector('.oct-up').onclick = () => { if (pianoOctave < 7){ pianoOctave++; updateOctave(); } };
+  panel.querySelectorAll('.piano-head button').forEach(b => b.addEventListener('mousedown', e => e.preventDefault()));
 }
-function updateOctave(){ $('#octLabel').textContent = 'Octave ' + pianoOctave; }
-buildPiano();
+function updateOctave(){ document.querySelectorAll('.oct-label').forEach(el => el.textContent = 'Octave ' + pianoOctave); }
+const panel3 = $('#pianoPanel').cloneNode(true);
+panel3.id = 'pianoPanel3';
+panel3.classList.add('inline');
+$('#markToolbar').appendChild(panel3);
+setupPiano($('#pianoPanel'));
+setupPiano(panel3);
 updateOctave();
 $('#pianoBtn').onclick = () => { $('#pianoPanel').classList.toggle('open'); $('#pianoBtn').classList.toggle('on'); };
-$('#octDown').onclick = () => { if (pianoOctave > 1){ pianoOctave--; updateOctave(); } };
-$('#octUp').onclick = () => { if (pianoOctave < 7){ pianoOctave++; updateOctave(); } };
+$('#markPiano').onclick = () => { panel3.classList.toggle('open'); $('#markPiano').classList.toggle('on'); setTimeout(positionMarkToolbar, 0); };
+$('#markPiano').addEventListener('mousedown', e => e.preventDefault());
 
 renderLibrary();
 </script>
