@@ -244,6 +244,8 @@
   .step-piano .piano-oct{min-width:0;font-size:10px;line-height:1.1}
   .step-piano .piano-keys{flex:1;height:110px}
   .insert-section-box.collapsed .insert-body{display:none}
+  #testOptions button.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+  #testBtn.on{color:var(--accent)}
 </style>
 </head>
 <body>
@@ -253,9 +255,10 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v6.2</span>
+        <span class="version">v6.3</span>
         <h1>Band Book</h1>
       </div>
+      <button class="icon-btn" id="testBtn" aria-label="Test mode"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2.2h12.4a1.5 1.5 0 0 0 1.3-2.2L14 9V3M7.5 15h9"/></svg></button>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
       <button class="icon-btn" id="menuBtn" aria-label="Menu">⋯</button>
     </div></div>
@@ -438,6 +441,17 @@
     <button id="exportBtn">Export songbook (.json)</button>
     <button id="importBtn">Import songbook</button>
     <button id="themeBtn">Toggle light / dark</button>
+  </div>
+</div>
+<div class="sheet" id="testSheet">
+  <div class="grabber"></div>
+  <h3>Test mode</h3>
+  <p>Step 3 Editor: how it follows the chord box when you press Enter or tap a box.</p>
+  <div class="sheet-actions" id="testOptions">
+    <button data-tm="0">Off — current behavior</button>
+    <button data-tm="1">Fix 1 — scroll Editor just enough</button>
+    <button data-tm="2">Fix 2 — keep active box centered</button>
+    <button data-tm="3">Fix 3 — Editor fits above keyboard</button>
   </div>
 </div>
 <input type="file" id="importFile" accept=".json,application/json" class="hidden">
@@ -1525,7 +1539,7 @@ function renderChordEntry(){
             draft.marks[input.dataset.key] = converted;
           }
         }
-        if (idx < inputs.length - 1){ inputs[idx + 1].focus(); inputs[idx + 1].select(); }
+        if (idx < inputs.length - 1){ if (testMode) inputs[idx + 1].focus({preventScroll:true}); else inputs[idx + 1].focus(); inputs[idx + 1].select(); }
         else input.blur();
       }
     });
@@ -1714,6 +1728,45 @@ if (localStorage.getItem('bandbook.insertcollapsed') === '1') setInsertCollapsed
     e.preventDefault();
   });
 })();
+let testMode = Number(localStorage.getItem('bandbook.testmode') || 0);
+function syncTest(){
+  $('#testBtn').classList.toggle('on', testMode > 0);
+  $$('#testOptions button').forEach(b => b.classList.toggle('on', Number(b.dataset.tm) === testMode));
+  if (!testMode) resetEditorHeight();
+}
+function resetEditorHeight(){ const b = $('#entryLyrics'); if (b) b.style.height = ''; }
+function openTest(){ $('#sheetBackdrop').classList.add('open'); $('#testSheet').classList.add('open'); }
+function closeTest(){ $('#testSheet').classList.remove('open'); if (!$('#menuSheet').classList.contains('open')) $('#sheetBackdrop').classList.remove('open'); }
+$('#testBtn').onclick = openTest;
+$('#sheetBackdrop').addEventListener('click', closeTest);
+$$('#testOptions button').forEach(b => b.onclick = () => {
+  testMode = Number(b.dataset.tm);
+  try { localStorage.setItem('bandbook.testmode', String(testMode)); } catch(e){}
+  syncTest(); closeTest();
+  toast(testMode ? 'Test mode: Fix ' + testMode : 'Test mode off');
+});
+function followActive(){
+  if (!testMode) return;
+  const box = $('#entryLyrics'), el = document.activeElement;
+  if (!box || !el || !box.contains(el) || el === box) return;
+  const vv = window.visualViewport;
+  if (testMode === 3 && vv){
+    const keyboard = vv.height < window.innerHeight - 120;
+    if (keyboard){
+      box.style.height = Math.max(120, Math.round(vv.height - 16)) + 'px';
+      const top = box.getBoundingClientRect().top - vv.offsetTop;
+      if (Math.abs(top - 8) > 2) window.scrollBy(0, top - 8);
+    } else resetEditorHeight();
+  }
+  const b = box.getBoundingClientRect(), r = el.getBoundingClientRect(), pad = 24;
+  if (testMode === 2) box.scrollTop += (r.top + r.height / 2) - (b.top + b.height / 2);
+  else if (r.top < b.top + pad) box.scrollTop -= (b.top + pad) - r.top;
+  else if (r.bottom > b.bottom - pad) box.scrollTop += r.bottom - (b.bottom - pad);
+}
+$('#entryLyrics').addEventListener('focusin', () => { followActive(); setTimeout(followActive, 120); setTimeout(followActive, 350); });
+$('#entryLyrics').addEventListener('focusout', () => { if (testMode === 3) setTimeout(() => { if (!$('#entryLyrics').contains(document.activeElement)) resetEditorHeight(); }, 150); });
+if (window.visualViewport) visualViewport.addEventListener('resize', followActive);
+syncTest();
 function setPianoCollapsed(c){
   $('#pianoToggle').closest('.insert-section-box').classList.toggle('collapsed', c);
   $('#pianoToggle').setAttribute('aria-expanded', c ? 'false' : 'true');
