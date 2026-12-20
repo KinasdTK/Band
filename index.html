@@ -223,6 +223,20 @@
   .chord-input{min-width:62px}
   .sheet-actions button.destructive{color:#c0392b}
   #entryLyrics{height:45dvh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  .icon-btn.fav-on{color:#e0a100;background:var(--accent-soft)}
+  .icon-btn.fav-on svg{fill:#e0a100}
+  .step-track{gap:8px;margin:0 0 14px}
+  .step-pill{height:22px;padding:0;border:0;background:none;border-radius:0;position:relative;display:block}
+  .step-pill::after{content:'';position:absolute;left:0;right:0;top:50%;height:5px;margin-top:-2.5px;border-radius:3px;background:var(--line)}
+  .step-pill.done::after{background:color-mix(in srgb,var(--accent) 45%,var(--line))}
+  .step-pill.active::after{background:var(--accent)}
+  .step-pill .num,.step-pill span.lbl{display:none}
+  .insert-section-box{padding:10px 12px;margin-bottom:12px}
+  .insert-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;padding:2px 0;font-size:12px;font-weight:750;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+  .insert-toggle svg{transition:transform .2s}
+  .insert-body{margin-top:10px}
+  .insert-section-box.collapsed .insert-body{display:none}
+  .insert-section-box.collapsed .insert-toggle svg{transform:rotate(180deg)}
 </style>
 </head>
 <body>
@@ -232,9 +246,10 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v5.7</span>
+        <span class="version">v5.9</span>
         <h1>Band Book</h1>
       </div>
+      <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
       <button class="icon-btn" id="menuBtn" aria-label="Menu">⋯</button>
     </div></div>
     <div class="content">
@@ -309,9 +324,9 @@
     </div></div>
     <div class="content editor">
       <div class="step-track" id="stepTrack">
-        <div class="step-pill active" data-pill="1"><span class="num">1</span><span class="lbl">Details</span></div>
-        <div class="step-pill" data-pill="2"><span class="num">2</span><span class="lbl">Place chords</span></div>
-        <div class="step-pill" data-pill="3"><span class="num">3</span><span class="lbl">Enter chords</span></div>
+        <div class="step-pill active" data-pill="1" title="Details"><span class="num">1</span><span class="lbl">Details</span></div>
+        <div class="step-pill" data-pill="2" title="Place chords"><span class="num">2</span><span class="lbl">Place chords</span></div>
+        <div class="step-pill" data-pill="3" title="Enter chords"><span class="num">3</span><span class="lbl">Enter chords</span></div>
       </div>
 
       <div class="wizard-step active" id="step1">
@@ -372,7 +387,8 @@
 
       <div class="wizard-step" id="step3">
         <div class="insert-section-box">
-          <div class="insert-heading">Insert chords-only section</div>
+          <button type="button" class="insert-toggle" id="insertToggle" aria-expanded="true"><span>Insert chords-only section</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg></button>
+          <div class="insert-body">
           <select id="instPosition" class="insert-position"></select>
           <div class="insert-chips">
             <button type="button" data-ins-type="Intro">Intro</button>
@@ -380,6 +396,7 @@
             <button type="button" data-ins-type="Bridge">Bridge</button>
             <button type="button" data-ins-type="Solo">Solo</button>
             <button type="button" data-ins-key="1">Key change</button>
+          </div>
           </div>
         </div>
         <div class="entry-box" id="entryLyrics"></div>
@@ -474,13 +491,19 @@ function toast(msg){
   t._timer = setTimeout(() => t.classList.remove('show'), 1800);
 }
 
+let favOnly = localStorage.getItem('bandbook.favonly') === '1';
+function syncFavBtn(){
+  const b = $('#favFilterBtn');
+  b.classList.toggle('fav-on', favOnly);
+  b.setAttribute('aria-pressed', favOnly ? 'true' : 'false');
+}
 function renderLibrary(){
   const q = $('#search').value.trim().toLowerCase();
-  const list = songs.filter(s => !q || (s.title + ' ' + (s.artist||'')).toLowerCase().includes(q));
+  const list = songs.filter(s => (!favOnly || s.favorite) && (!q || (s.title + ' ' + (s.artist||'')).toLowerCase().includes(q)));
   visibleIds = list.map(s => s.id);
   const el = $('#songList');
   if (!list.length){
-    el.innerHTML = `<div class="empty">${songs.length ? 'No songs match your search.' : 'No songs yet. Tap + to add your first song.'}</div>`;
+    el.innerHTML = `<div class="empty">${!songs.length ? 'No songs yet. Tap + to add your first song.' : (favOnly && !q ? 'No favorite songs yet. Select songs and tap ★ Favorite.' : 'No songs match your search.')}</div>`;
     updateSelBar();
     return;
   }
@@ -1651,6 +1674,22 @@ function importSongs(file){
 }
 
 $('#search').addEventListener('input', renderLibrary);
+function setInsertCollapsed(c){
+  const box = $('#insertToggle').closest('.insert-section-box');
+  box.classList.toggle('collapsed', c);
+  $('#insertToggle').setAttribute('aria-expanded', c ? 'false' : 'true');
+  try { localStorage.setItem('bandbook.insertcollapsed', c ? '1' : '0'); } catch(e){}
+}
+$('#insertToggle').onclick = () => setInsertCollapsed(!$('#insertToggle').closest('.insert-section-box').classList.contains('collapsed'));
+if (localStorage.getItem('bandbook.insertcollapsed') === '1') setInsertCollapsed(true);
+$('#favFilterBtn').onclick = () => {
+  favOnly = !favOnly;
+  try { localStorage.setItem('bandbook.favonly', favOnly ? '1' : '0'); } catch(e){}
+  syncFavBtn();
+  renderLibrary();
+  toast(favOnly ? 'Showing favorites only' : 'Showing all songs');
+};
+syncFavBtn();
 $('#addBtn').onclick = () => openEditor(true);
 $('#menuBtn').onclick = openMenu;
 $('#sheetBackdrop').onclick = closeMenu;
