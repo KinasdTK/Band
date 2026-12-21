@@ -260,7 +260,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v6.5</span>
+        <span class="version">v6.6</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -413,6 +413,18 @@
           </div>
           </div>
         </div>
+        <div class="insert-section-box adjust-box">
+          <button type="button" class="insert-toggle" id="adjustToggle" aria-expanded="true"><span>Adjust</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg></button>
+          <div class="insert-body">
+            <div class="adj-grid">
+              <button type="button" id="adjLeft" aria-label="Move chord left"><b>←</b><i>Left</i></button>
+              <button type="button" id="adjRight" aria-label="Move chord right"><b>→</b><i>Right</i></button>
+              <button type="button" id="adjAdd" aria-label="Add chord box"><b>+</b><i>Add</i></button>
+              <button type="button" id="adjDel" aria-label="Delete chord"><b>✕</b><i>Delete</i></button>
+              <button type="button" id="adjUndo" aria-label="Undo"><b><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></b><i>Undo</i></button>
+            </div>
+          </div>
+        </div>
         <div class="entry-box" id="entryLyrics"></div>
         <div class="insert-section-box piano-box" style="margin-top:12px">
           <button type="button" class="insert-toggle" id="pianoToggle" aria-expanded="true"><span>Piano</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg></button>
@@ -424,18 +436,6 @@
                 <button type="button" class="oct-up" aria-label="Octave up">+</button>
               </div>
               <div class="piano-keys"></div>
-            </div>
-          </div>
-        </div>
-        <div class="insert-section-box adjust-box" style="margin-top:12px">
-          <button type="button" class="insert-toggle" id="adjustToggle" aria-expanded="true"><span>Adjust</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg></button>
-          <div class="insert-body">
-            <div class="adj-grid">
-              <button type="button" id="adjLeft" aria-label="Move chord left"><b>←</b><i>Left</i></button>
-              <button type="button" id="adjRight" aria-label="Move chord right"><b>→</b><i>Right</i></button>
-              <button type="button" id="adjAdd" aria-label="Add chord box"><b>+</b><i>Add</i></button>
-              <button type="button" id="adjDel" aria-label="Delete chord"><b>✕</b><i>Delete</i></button>
-              <button type="button" id="adjUndo" aria-label="Undo"><b>↶</b><i>Undo</i></button>
             </div>
           </div>
         </div>
