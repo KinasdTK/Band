@@ -244,8 +244,13 @@
   .step-piano .piano-oct{min-width:0;font-size:10px;line-height:1.1}
   .step-piano .piano-keys{flex:1;height:110px}
   .insert-section-box.collapsed .insert-body{display:none}
-  #testOptions button.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
-  #testBtn.on{color:var(--accent)}
+  .adj-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}
+  .adj-grid button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0;border-radius:10px;background:var(--bg);border:1px solid var(--line);color:var(--text);touch-action:manipulation}
+  .adj-grid button b{font-size:18px;line-height:1.1}
+  .adj-grid button i{font-style:normal;font-size:10px;font-weight:700;color:var(--muted)}
+  .adj-grid button:active{background:var(--accent-soft);border-color:var(--accent)}
+  .chord-row{display:flex;gap:3px;align-items:flex-end}
+  .chord-input.adj-target{box-shadow:0 0 0 2px var(--accent)}
 </style>
 </head>
 <body>
@@ -255,10 +260,9 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v6.3</span>
+        <span class="version">v6.5</span>
         <h1>Band Book</h1>
       </div>
-      <button class="icon-btn" id="testBtn" aria-label="Test mode"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2.2h12.4a1.5 1.5 0 0 0 1.3-2.2L14 9V3M7.5 15h9"/></svg></button>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
       <button class="icon-btn" id="menuBtn" aria-label="Menu">⋯</button>
     </div></div>
@@ -423,6 +427,18 @@
             </div>
           </div>
         </div>
+        <div class="insert-section-box adjust-box" style="margin-top:12px">
+          <button type="button" class="insert-toggle" id="adjustToggle" aria-expanded="true"><span>Adjust</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg></button>
+          <div class="insert-body">
+            <div class="adj-grid">
+              <button type="button" id="adjLeft" aria-label="Move chord left"><b>←</b><i>Left</i></button>
+              <button type="button" id="adjRight" aria-label="Move chord right"><b>→</b><i>Right</i></button>
+              <button type="button" id="adjAdd" aria-label="Add chord box"><b>+</b><i>Add</i></button>
+              <button type="button" id="adjDel" aria-label="Delete chord"><b>✕</b><i>Delete</i></button>
+              <button type="button" id="adjUndo" aria-label="Undo"><b>↶</b><i>Undo</i></button>
+            </div>
+          </div>
+        </div>
         <div class="wizard-actions">
           <button class="secondary" data-step="2">Back</button>
           <button class="primary" id="saveSongBtn">Save song</button>
@@ -441,17 +457,6 @@
     <button id="exportBtn">Export songbook (.json)</button>
     <button id="importBtn">Import songbook</button>
     <button id="themeBtn">Toggle light / dark</button>
-  </div>
-</div>
-<div class="sheet" id="testSheet">
-  <div class="grabber"></div>
-  <h3>Test mode</h3>
-  <p>Step 3 Editor: how it follows the chord box when you press Enter or tap a box.</p>
-  <div class="sheet-actions" id="testOptions">
-    <button data-tm="0">Off — current behavior</button>
-    <button data-tm="1">Fix 1 — scroll Editor just enough</button>
-    <button data-tm="2">Fix 2 — keep active box centered</button>
-    <button data-tm="3">Fix 3 — Editor fits above keyboard</button>
   </div>
 </div>
 <input type="file" id="importFile" accept=".json,application/json" class="hidden">
@@ -1018,7 +1023,7 @@ function goStep(n, opts){
     }
     renderPlacement();
   }
-  if (n === 3) renderChordEntry();
+  if (n === 3){ adjUndo.length = 0; lastFocus = null; renderChordEntry(); }
   $$('.wizard-step').forEach(el => el.classList.remove('active'));
   $('#step' + n).classList.add('active');
   $$('.step-pill').forEach(p => {
@@ -1497,7 +1502,7 @@ function renderChordEntry(){
       const value = marked ? draft.marks[key] : '';
       return `<span class="entry-unit${marked ? ' marked' : ''}">` +
         (marked
-          ? `<input class="chord-input" data-key="${key}" value="${esc(value)}" placeholder="—" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="next">`
+          ? `<span class="chord-row">` + value.split('  ').map((pv, pi) => `<input class="chord-input" data-key="${key}" data-part="${pi}" value="${esc(pv)}" placeholder="—" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="next">`).join('') + `</span>`
           : `<span class="chord-slot"></span>`) +
         `<span class="entry-lyric">${esc(tok.text)}</span></span>`;
     }).join('') + '</div>');
@@ -1513,7 +1518,7 @@ function renderChordEntry(){
         ensureInstrumental(Number(input.dataset.inst));
         draft.instrumentals[Number(input.dataset.inst)][Number(input.dataset.ci)] = input.value;
       } else {
-        draft.marks[input.dataset.key] = input.value;
+        commitMark(input);
       }
     });
     input.addEventListener('blur', () => {
@@ -1523,7 +1528,7 @@ function renderChordEntry(){
         if (input.dataset.inst !== undefined){
           draft.instrumentals[Number(input.dataset.inst)][Number(input.dataset.ci)] = converted;
         } else {
-          draft.marks[input.dataset.key] = converted;
+          commitMark(input);
         }
       }
     });
@@ -1536,10 +1541,10 @@ function renderChordEntry(){
           if (input.dataset.inst !== undefined){
             draft.instrumentals[Number(input.dataset.inst)][Number(input.dataset.ci)] = converted;
           } else {
-            draft.marks[input.dataset.key] = converted;
+            commitMark(input);
           }
         }
-        if (idx < inputs.length - 1){ if (testMode) inputs[idx + 1].focus({preventScroll:true}); else inputs[idx + 1].focus(); inputs[idx + 1].select(); }
+        if (idx < inputs.length - 1){ inputs[idx + 1].focus({preventScroll:true}); inputs[idx + 1].select(); }
         else input.blur();
       }
     });
@@ -1728,45 +1733,132 @@ if (localStorage.getItem('bandbook.insertcollapsed') === '1') setInsertCollapsed
     e.preventDefault();
   });
 })();
-let testMode = Number(localStorage.getItem('bandbook.testmode') || 0);
-function syncTest(){
-  $('#testBtn').classList.toggle('on', testMode > 0);
-  $$('#testOptions button').forEach(b => b.classList.toggle('on', Number(b.dataset.tm) === testMode));
-  if (!testMode) resetEditorHeight();
-}
-function resetEditorHeight(){ const b = $('#entryLyrics'); if (b) b.style.height = ''; }
-function openTest(){ $('#sheetBackdrop').classList.add('open'); $('#testSheet').classList.add('open'); }
-function closeTest(){ $('#testSheet').classList.remove('open'); if (!$('#menuSheet').classList.contains('open')) $('#sheetBackdrop').classList.remove('open'); }
-$('#testBtn').onclick = openTest;
-$('#sheetBackdrop').addEventListener('click', closeTest);
-$$('#testOptions button').forEach(b => b.onclick = () => {
-  testMode = Number(b.dataset.tm);
-  try { localStorage.setItem('bandbook.testmode', String(testMode)); } catch(e){}
-  syncTest(); closeTest();
-  toast(testMode ? 'Test mode: Fix ' + testMode : 'Test mode off');
-});
-function followActive(){
-  if (!testMode) return;
+function centerActive(){
   const box = $('#entryLyrics'), el = document.activeElement;
-  if (!box || !el || !box.contains(el) || el === box) return;
-  const vv = window.visualViewport;
-  if (testMode === 3 && vv){
-    const keyboard = vv.height < window.innerHeight - 120;
-    if (keyboard){
-      box.style.height = Math.max(120, Math.round(vv.height - 16)) + 'px';
-      const top = box.getBoundingClientRect().top - vv.offsetTop;
-      if (Math.abs(top - 8) > 2) window.scrollBy(0, top - 8);
-    } else resetEditorHeight();
-  }
-  const b = box.getBoundingClientRect(), r = el.getBoundingClientRect(), pad = 24;
-  if (testMode === 2) box.scrollTop += (r.top + r.height / 2) - (b.top + b.height / 2);
-  else if (r.top < b.top + pad) box.scrollTop -= (b.top + pad) - r.top;
-  else if (r.bottom > b.bottom - pad) box.scrollTop += r.bottom - (b.bottom - pad);
+  if (!box || !el || el === box || !box.contains(el)) return;
+  const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+  box.scrollTop += (r.top + r.height / 2) - (b.top + b.height / 2);
 }
-$('#entryLyrics').addEventListener('focusin', () => { followActive(); setTimeout(followActive, 120); setTimeout(followActive, 350); });
-$('#entryLyrics').addEventListener('focusout', () => { if (testMode === 3) setTimeout(() => { if (!$('#entryLyrics').contains(document.activeElement)) resetEditorHeight(); }, 150); });
-if (window.visualViewport) visualViewport.addEventListener('resize', followActive);
-syncTest();
+$('#entryLyrics').addEventListener('focusin', () => { centerActive(); setTimeout(centerActive, 120); setTimeout(centerActive, 350); });
+if (window.visualViewport) visualViewport.addEventListener('resize', centerActive);
+let adjUndo = [];
+let lastFocus = null;
+function commitMark(input){
+  const key = input.dataset.key;
+  const vals = [...$('#entryLyrics').querySelectorAll('.chord-input[data-key="' + key + '"]')].map(i => i.value);
+  draft.marks[key] = vals.join('  ');
+}
+function adjSnap(){
+  return {d: draft, lyrics: draft.lyrics, marks: JSON.parse(JSON.stringify(draft.marks)), inst: JSON.parse(JSON.stringify(draft.instrumentals || {}))};
+}
+function adjPush(){ adjUndo.push(adjSnap()); if (adjUndo.length > 60) adjUndo.shift(); }
+function adjInput(lf){
+  if (!lf) return null;
+  const box = $('#entryLyrics');
+  return lf.inst !== undefined
+    ? box.querySelector('.chord-input[data-inst="' + lf.inst + '"][data-ci="' + lf.ci + '"]')
+    : box.querySelector('.chord-input[data-key="' + lf.key + '"][data-part="' + lf.part + '"]');
+}
+function markTarget(){
+  $$('#entryLyrics .adj-target').forEach(e => e.classList.remove('adj-target'));
+  const el = adjInput(lastFocus);
+  if (el) el.classList.add('adj-target');
+}
+function adjRender(refocus){
+  const box = $('#entryLyrics'), st = box.scrollTop;
+  renderChordEntry();
+  box.scrollTop = st;
+  const el = adjInput(lastFocus);
+  if (refocus && el) el.focus({preventScroll:true});
+  markTarget();
+}
+$('#entryLyrics').addEventListener('focusin', e => {
+  const el = e.target;
+  if (!el.classList || !el.classList.contains('chord-input')) return;
+  lastFocus = el.dataset.inst !== undefined
+    ? {inst: Number(el.dataset.inst), ci: Number(el.dataset.ci)}
+    : {key: el.dataset.key, part: Number(el.dataset.part)};
+  markTarget();
+});
+function adjTarget(){
+  if (!lastFocus || !adjInput(lastFocus)){ toast('Tap a chord box first'); return null; }
+  return lastFocus;
+}
+function adjMove(dir){
+  const lf = adjTarget(); if (!lf) return;
+  if (lf.inst !== undefined){ toast('Arrows work on chords placed over lyrics'); return; }
+  const was = $('#entryLyrics').contains(document.activeElement);
+  const m = lf.key.match(/^l(\d+)t(\d+)$/);
+  const li = Number(m[1]), ti = Number(m[2]);
+  const tokens = tokensForLine(draft.lyrics.split('\n')[li] || '');
+  let ni = ti + dir;
+  while (tokens[ni] && tokens[ni].space) ni += dir;
+  if (!tokens[ni]){ toast(dir < 0 ? 'Already at the start of the line' : 'Already at the end of the line'); return; }
+  const nk = 'l' + li + 't' + ni;
+  if (Object.prototype.hasOwnProperty.call(draft.marks, nk)){ toast('That spot already has a chord'); return; }
+  adjPush();
+  draft.marks[nk] = draft.marks[lf.key];
+  delete draft.marks[lf.key];
+  lf.key = nk;
+  adjRender(was);
+}
+function adjAdd(){
+  const lf = adjTarget(); if (!lf) return;
+  adjPush();
+  if (lf.inst !== undefined){
+    ensureInstrumental(lf.inst);
+    draft.instrumentals[lf.inst].splice(lf.ci + 1, 0, '');
+    lf.ci += 1;
+  } else {
+    const parts = String(draft.marks[lf.key]).split('  ');
+    parts.splice(lf.part + 1, 0, '');
+    draft.marks[lf.key] = parts.join('  ');
+    lf.part += 1;
+  }
+  adjRender(true);
+}
+function adjDelete(){
+  const lf = adjTarget(); if (!lf) return;
+  const was = $('#entryLyrics').contains(document.activeElement);
+  adjPush();
+  if (lf.inst !== undefined){
+    const arr = draft.instrumentals[lf.inst];
+    if (arr.length > 1){ arr.splice(lf.ci, 1); lf.ci = Math.min(lf.ci, arr.length - 1); }
+    else arr[0] = '';
+  } else {
+    const parts = String(draft.marks[lf.key]).split('  ');
+    if (parts.length > 1){
+      parts.splice(lf.part, 1);
+      draft.marks[lf.key] = parts.join('  ');
+      lf.part = Math.min(lf.part, parts.length - 1);
+    } else {
+      delete draft.marks[lf.key];
+      lastFocus = null;
+    }
+  }
+  adjRender(was && !!lastFocus);
+}
+function adjUndoLast(){
+  const s = adjUndo.pop();
+  if (!s || s.d !== draft || s.lyrics !== draft.lyrics){ adjUndo.length = 0; toast('Nothing to undo'); return; }
+  const was = $('#entryLyrics').contains(document.activeElement);
+  draft.marks = s.marks;
+  draft.instrumentals = s.inst;
+  adjRender(was);
+}
+[['adjLeft', () => adjMove(-1)], ['adjRight', () => adjMove(1)], ['adjAdd', adjAdd], ['adjDel', adjDelete], ['adjUndo', adjUndoLast]].forEach(([id, fn]) => {
+  const b = $('#' + id);
+  b.addEventListener('mousedown', e => e.preventDefault());
+  b.addEventListener('pointerdown', e => { e.preventDefault(); fn(); });
+  b.addEventListener('click', e => { if (e.detail === 0) fn(); });
+});
+function setAdjustCollapsed(c){
+  $('#adjustToggle').closest('.insert-section-box').classList.toggle('collapsed', c);
+  $('#adjustToggle').setAttribute('aria-expanded', c ? 'false' : 'true');
+  try { localStorage.setItem('bandbook.adjustcollapsed', c ? '1' : '0'); } catch(e){}
+}
+$('#adjustToggle').onclick = () => setAdjustCollapsed(!$('#adjustToggle').closest('.insert-section-box').classList.contains('collapsed'));
+if (localStorage.getItem('bandbook.adjustcollapsed') === '1') setAdjustCollapsed(true);
 function setPianoCollapsed(c){
   $('#pianoToggle').closest('.insert-section-box').classList.toggle('collapsed', c);
   $('#pianoToggle').setAttribute('aria-expanded', c ? 'false' : 'true');
