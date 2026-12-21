@@ -251,6 +251,10 @@
   .adj-grid button:active{background:var(--accent-soft);border-color:var(--accent)}
   .chord-row{display:flex;gap:3px;align-items:flex-end}
   .chord-input.adj-target{box-shadow:0 0 0 2px var(--accent)}
+  .chord-line.inst{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));row-gap:8px}
+  .chord-line.inst .chord-token{width:auto;min-width:0}
+  .inst-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+  .inst-row .chord-input{width:100%;min-width:0}
 </style>
 </head>
 <body>
@@ -260,7 +264,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v6.6</span>
+        <span class="version">v6.9</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -780,7 +784,7 @@ function renderLyrics(){
     }
     if (last < line.length) parts.push({chord:'', text:line.slice(last)});
     if (hideLyrics){
-      const toks = parts.filter(p => p.chord).map(p => `<span class="chord-token"><span class="chord">${esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span></span>`);
+      const toks = parts.filter(p => p.chord && p.chord !== '-').map(p => `<span class="chord-token"><span class="chord">${esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span></span>`);
       if (!toks.length) return;
       if (pendingLi === null) pendingLi = li;
       pending.push(...toks);
@@ -788,7 +792,7 @@ function renderLyrics(){
       return;
     }
     if (parts.some(p => p.chord) && parts.every(p => !p.text.trim())){
-      const cells = parts.filter(p => p.chord).map(p => `<span class="chord-token"><span class="chord has">${esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span></span>`).join('');
+      const cells = parts.filter(p => p.chord).map(p => `<span class="chord-token"><span class="chord has">${p.chord === '-' ? '&nbsp;' : esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span></span>`).join('');
       out.push(`<div class="chord-line inst">${cells}</div>`);
       return;
     }
@@ -807,7 +811,7 @@ function renderLyrics(){
 }
 
 let draft = null;
-const CHORD_NAME_RE = /^(?:\?+|[A-G][#b]?(?:maj|min|dim|aug|sus|add|m|M|[0-9]|[#b+\-°ø()?])*(\/[A-G][#b]?)?)$/;
+const CHORD_NAME_RE = /^(?:\?+|-|[A-G][#b]?(?:maj|min|dim|aug|sus|add|m|M|[0-9]|[#b+\-°ø()?])*(\/[A-G][#b]?)?)$/;
 function isChordName(c){
   const parts = String(c).trim().split(/\s+/);
   return parts.length > 0 && parts.every(p => CHORD_NAME_RE.test(p));
@@ -904,7 +908,7 @@ function loadStoredInstrumentals(chordMap){
     for (let j = li - 1; j >= 0; j--){ if (lineIsSection(lines[j])){ label = j; break; } }
     if (label < 0 || !isInstrumentalSection(label)) return;
     if (!draft.instrumentals[label]) draft.instrumentals[label] = [];
-    chordMap[k].forEach(c => draft.instrumentals[label].push(c.chord));
+    chordMap[k].forEach(c => draft.instrumentals[label].push(c.chord === '-' ? '' : c.chord));
   });
   Object.keys(draft.instrumentals).forEach(k => {
     while (draft.instrumentals[k].length < 4) draft.instrumentals[k].push('');
@@ -1023,7 +1027,7 @@ function goStep(n, opts){
     }
     renderPlacement();
   }
-  if (n === 3){ adjUndo.length = 0; lastFocus = null; renderChordEntry(); }
+  if (n === 3){ adjUndo.length = 0; lastFocus = null; renderChordEntry(); if (opts.line !== undefined) setTimeout(() => scrollEditorToLine(opts.line), 0); }
   $$('.wizard-step').forEach(el => el.classList.remove('active'));
   $('#step' + n).classList.add('active');
   $$('.step-pill').forEach(p => {
@@ -1326,7 +1330,7 @@ function instrumentalHTML(labelLine){
       `<input class="chord-input" data-inst="${labelLine}" data-ci="${ci}" value="${esc(value)}" placeholder="—" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="next">`
     ).join('') + `</div>
     <div class="inst-tools">
-      <button class="mini-btn copy" data-add-inst="${labelLine}">+ Add chord</button>
+      <button class="mini-btn copy" data-add-inst="${labelLine}">+ Add 4</button>
       <button class="mini-btn" data-remove-inst="${labelLine}">− Remove last</button>
     </div>
   </div>`;
@@ -1556,7 +1560,7 @@ function renderChordEntry(){
   box.querySelectorAll('[data-add-inst]').forEach(b => b.onclick = () => {
     const li = Number(b.dataset.addInst);
     ensureInstrumental(li);
-    draft.instrumentals[li].push('');
+    draft.instrumentals[li].push('', '', '', '');
     renderChordEntry();
     const all = [...box.querySelectorAll(`.chord-input[data-inst="${li}"]`)];
     if (all.length){ all[all.length - 1].focus(); }
@@ -1582,7 +1586,9 @@ function renderChordEntry(){
 function buildChordPro(){
   const lines = draft.lyrics.split('\n');
   const out = [];
+  let skipLine = -1;
   lines.forEach((line, li) => {
+    if (li === skipLine) return;
     const nv = noteLineValue(line);
     if (nv !== null){ if (nv) out.push('[Note: ' + nv + ']'); return; }
     const kv = keyLineValue(line);
@@ -1590,10 +1596,12 @@ function buildChordPro(){
     if (lineIsSection(line)){
       out.push(line.trim());
       if (isInstrumentalSection(li)){
+        if (lines[li + 1] !== undefined && lines[li + 1].length && !lines[li + 1].trim()) skipLine = li + 1;
         ensureInstrumental(li);
-        const chords = draft.instrumentals[li].map(c => c.trim()).filter(Boolean);
+        const chords = draft.instrumentals[li].map(c => c.trim());
+        while (chords.length && !chords[chords.length - 1]) chords.pop();
         if (chords.length){
-          out.push(chords.map(c => '[' + convertNumberChord(c, li).trim() + ']').join('  '));
+          out.push(chords.map(c => '[' + (c ? convertNumberChord(c, li).trim() : '-') + ']').join('  '));
         }
       }
       return;
@@ -1625,7 +1633,11 @@ function saveDraftData(){
   };
   if (currentId){
     const song = currentSong();
-    if (song) Object.assign(song, data);
+    if (song){
+      Object.assign(song, data);
+      songs.splice(songs.indexOf(song), 1);
+      songs.unshift(song);
+    }
   } else {
     const song = {id: uid(), ...data};
     songs.unshift(song);
@@ -1637,8 +1649,31 @@ function saveDraftData(){
   return true;
 }
 
+function scrollEditorToLine(li){
+  const box = $('#entryLyrics');
+  const els = [...box.querySelectorAll('[data-li]')];
+  const el = els.find(e => Number(e.dataset.li) >= li) || els[els.length - 1];
+  if (!el) return;
+  box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - 4;
+}
+function editorTopLine(){
+  const box = $('#entryLyrics'), top = box.getBoundingClientRect().top;
+  const el = [...box.querySelectorAll('[data-li]')].find(e => e.getBoundingClientRect().bottom > top + 2);
+  return el ? Number(el.dataset.li) : 0;
+}
+function scrollViewerToLine(li){
+  const els = [...document.querySelectorAll('#lyrics [data-li]')];
+  const el = els.find(e => Number(e.dataset.li) >= li) || els[els.length - 1];
+  if (!el) return;
+  const bar = document.querySelector('#screen-viewer .topbar');
+  window.scrollTo(0, window.scrollY + el.getBoundingClientRect().top - ((bar ? bar.offsetHeight : 60) + 4));
+}
 function saveWizard(){
-  if (saveDraftData()) openSong(currentId);
+  const line = $('#step3').classList.contains('active') ? editorTopLine() : null;
+  if (saveDraftData()){
+    openSong(currentId);
+    if (line !== null){ scrollViewerToLine(line); requestAnimationFrame(() => scrollViewerToLine(line)); }
+  }
 }
 
 function closeLeaveDialog(){
@@ -1735,7 +1770,7 @@ if (localStorage.getItem('bandbook.insertcollapsed') === '1') setInsertCollapsed
 })();
 function centerActive(){
   const box = $('#entryLyrics'), el = document.activeElement;
-  if (!box || !el || el === box || !box.contains(el)) return;
+  if (!box || !el || !el.classList || !el.classList.contains('chord-input') || !box.contains(el)) return;
   const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
   box.scrollTop += (r.top + r.height / 2) - (b.top + b.height / 2);
 }
