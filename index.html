@@ -266,12 +266,11 @@
   .font-pill button{padding:8px 11px;font-size:13px;font-weight:750;color:var(--text);touch-action:manipulation}
   .font-pill button+button{border-left:1px solid var(--line)}
   .font-pill button:active{background:var(--accent-soft);color:var(--accent)}
-  #testBtn.on{color:var(--accent);background:var(--accent-soft)}
   .qe-on .chord[data-qli]{outline:1px dashed var(--accent);outline-offset:1px;border-radius:4px;cursor:pointer}
   .qe-on #transDown,.qe-on #transUp,.qe-on #numBtn,.qe-on #lyricBtn,.qe-on .font-pill,.qe-on #editBtn,.qe-on [data-note-add],.qe-on [data-note-edit]{pointer-events:none;opacity:.35}
   .qe-on #qeBtn{color:var(--accent);background:var(--accent-soft)}
   .qe-input{font:inherit;color:var(--accent);background:var(--accent-soft);border:1px solid var(--accent);border-radius:5px;padding:0 3px;margin:0;outline:none;text-align:left;min-width:3.4em;box-sizing:border-box;-webkit-user-select:text;user-select:text}
-  #testOptions button.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+  #testBtn.on{color:var(--accent);background:var(--accent-soft)}
 </style>
 </head>
 <body>
@@ -281,7 +280,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v7.7</span>
+        <span class="version">v7.9</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="testBtn" aria-label="Test mode" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2.2h12.4a1.5 1.5 0 0 0 1.3-2.2L14 9V3M7.5 15h9"/></svg></button>
@@ -348,6 +347,7 @@
       <div id="lyrics" class="lyrics"></div>
     </div>
     <div class="toolbar"><div class="toolbar-inner">
+      <button class="tool" id="qeBtn"><span class="ico">✎</span>Quick edit</button>
       <div class="transpose-pill">
         <button id="transDown" aria-label="Transpose down">−</button>
         <span class="val" id="transVal">0</span>
@@ -355,7 +355,6 @@
       </div>
       <button class="tool" id="numBtn"><span class="ico">123</span>Numbers</button>
       <button class="tool" id="lyricBtn"><span class="ico">♪</span><span id="lyricLabel">Hide lyrics</span></button>
-      <button class="tool" id="qeBtn"><span class="ico">✎</span>Quick edit</button>
       <button class="tool" id="scrollBtn"><span class="ico">⤓</span><span id="scrollLabel">Next section</span></button>
     </div></div>
   </section>
@@ -488,17 +487,6 @@
     <button id="exportBtn">Export songbook (.json)</button>
     <button id="importBtn">Import songbook</button>
     <button id="themeBtn">Toggle light / dark</button>
-  </div>
-</div>
-<div class="sheet" id="testSheet">
-  <div class="grabber"></div>
-  <h3>Test mode</h3>
-  <p>Song viewer: how the Next section button jumps.</p>
-  <div class="sheet-actions" id="testOptions">
-    <button data-jm="1">Instant — current</button>
-    <button data-jm="2">Fast glide — about 0.2 seconds</button>
-    <button data-jm="3">Instant, one line above section</button>
-    <button data-jm="4">Fast glide, one line above section</button>
   </div>
 </div>
 <input type="file" id="importFile" accept=".json,application/json" class="hidden">
@@ -1728,7 +1716,7 @@ function changeFont(delta){
 }
 function jumpTo(y){
   y = Math.max(0, y);
-  if (jumpMode === 2 || jumpMode === 4){
+  {
     const from = window.scrollY, dist = y - from, dur = 200, t0 = performance.now();
     const step = now => {
       const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
@@ -1736,18 +1724,12 @@ function jumpTo(y){
       if (p < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
-  } else window.scrollTo({top: y, behavior: 'instant'});
+  }
 }
 function nextSection(){
   const bar = document.querySelector('#screen-viewer .topbar');
   const limit = (bar ? bar.offsetHeight : 60) + 4;
-  const above = jumpMode === 3 || jumpMode === 4;
-  const anchorOf = el => {
-    if (!above) return el;
-    let prev = el.previousElementSibling;
-    while (prev && prev.offsetHeight <= 12) prev = prev.previousElementSibling;
-    return prev || el;
-  };
+  const anchorOf = el => el;
   const labels = [...document.querySelectorAll('#lyrics .section-label')];
   const next = labels.find(el => anchorOf(el).getBoundingClientRect().top > limit + 6);
   if (!next){
@@ -1956,20 +1938,32 @@ function setAdjustCollapsed(c){
 }
 $('#adjustToggle').onclick = () => setAdjustCollapsed(!$('#adjustToggle').closest('.insert-section-box').classList.contains('collapsed'));
 if (localStorage.getItem('bandbook.adjustcollapsed') === '1') setAdjustCollapsed(true);
-let jumpMode = Number(localStorage.getItem('bandbook.jumpmode')) || 1;
+let testOn = localStorage.getItem('bandbook.testmode') === '1';
 function syncTest(){
-  $('#testBtn').classList.toggle('on', jumpMode !== 1);
-  $$('#testOptions button').forEach(b => b.classList.toggle('on', Number(b.dataset.jm) === jumpMode));
+  $('#testBtn').classList.toggle('on', testOn);
+  $('#testBtn').setAttribute('aria-pressed', testOn ? 'true' : 'false');
 }
-function closeTest(){ $('#testSheet').classList.remove('open'); if (!$('#menuSheet').classList.contains('open')) $('#sheetBackdrop').classList.remove('open'); }
-$('#testBtn').onclick = () => { $('#sheetBackdrop').classList.add('open'); $('#testSheet').classList.add('open'); };
-$('#sheetBackdrop').addEventListener('click', closeTest);
-$$('#testOptions button').forEach(b => b.onclick = () => {
-  jumpMode = Number(b.dataset.jm);
-  try { localStorage.setItem('bandbook.jumpmode', String(jumpMode)); } catch(e){}
-  syncTest(); closeTest();
-  toast('Next section: ' + b.textContent.split(' — ')[0]);
-});
+$('#testBtn').onclick = () => {
+  testOn = !testOn;
+  try { localStorage.setItem('bandbook.testmode', testOn ? '1' : '0'); } catch(e){}
+  syncTest();
+  toast(testOn ? 'Test mode on: swipe right from the left edge to go back' : 'Test mode off');
+};
+syncTest();
+(function(){
+  let sw = null;
+  const viewer = $('#screen-viewer');
+  viewer.addEventListener('touchstart', e => {
+    const c = e.touches[0];
+    sw = (testOn && e.touches.length === 1 && c.clientX <= 28) ? {x: c.clientX, y: c.clientY} : null;
+  }, { passive: true });
+  viewer.addEventListener('touchend', e => {
+    if (!sw) return;
+    const c = e.changedTouches[0], dx = c.clientX - sw.x, dy = Math.abs(c.clientY - sw.y);
+    sw = null;
+    if (dx > 70 && dy < 60 && viewer.classList.contains('active') && !(document.activeElement && document.activeElement.classList.contains('qe-input'))) show('library');
+  }, { passive: true });
+})();
 let qeActive = false;
 function exitQuickEdit(){
   qeActive = false;
@@ -2045,7 +2039,6 @@ $('#lyrics').addEventListener('click', e => {
   const el = e.target.closest('.chord[data-qli]');
   if (el) startQuickEdit(el);
 });
-syncTest();
 function setPianoCollapsed(c){
   $('#pianoToggle').closest('.insert-section-box').classList.toggle('collapsed', c);
   $('#pianoToggle').setAttribute('aria-expanded', c ? 'false' : 'true');
