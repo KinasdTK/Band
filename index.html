@@ -273,8 +273,9 @@
   #testBtn.on{color:var(--accent);background:var(--accent-soft)}
   .cp-box{display:none}
   body.test-on .cp-box{display:block}
-  .cp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
-  .cp-title{font-size:12px;font-weight:750;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+  .cp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;gap:8px}
+  #rotateMsg{display:none;position:fixed;inset:0;z-index:9999;background:var(--bg);color:var(--text);align-items:center;justify-content:center;text-align:center;font-size:16px;font-weight:700;padding:24px}
+  @media (orientation:landscape) and (max-height:520px){#rotateMsg{display:flex}body>*:not(#rotateMsg){visibility:hidden}}
   .cp-key{display:flex;align-items:center;gap:8px}
   .cp-key button{width:34px;height:30px;border-radius:9px;background:var(--surface2);color:var(--text);font-size:18px;font-weight:700}
   .cp-key span{min-width:48px;text-align:center;font-size:13px;font-weight:750}
@@ -282,6 +283,14 @@
   .cp-grid button{aspect-ratio:1;border-radius:10px;background:var(--surface2);border:1px solid var(--line);color:var(--text);font-size:13px;font-weight:750;touch-action:manipulation}
   .cp-grid button.min{background:var(--accent-soft);color:var(--accent)}
   .cp-grid button.down{transform:scale(.94);border-color:var(--accent)}
+  .cp-items{position:relative;display:flex;flex-direction:column;gap:7px}
+  .inst-item{display:flex;align-items:center;gap:6px}
+  .inst-item .inst-row{flex:1;min-width:0}
+  .drag-h{flex:none;width:28px;height:40px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:20px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+  .drag-sp{flex:none;width:28px}
+  .inst-lyric{flex:1;min-width:0;font-size:14px;line-height:1.4;color:var(--muted);padding:4px 2px}
+  .inst-item.dragging{position:relative;z-index:5;background:var(--surface);border-radius:10px;box-shadow:var(--shadow)}
+  .drop-line{position:absolute;left:0;right:0;height:3px;border-radius:2px;background:var(--accent);pointer-events:none}
 </style>
 </head>
 <body>
@@ -291,7 +300,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v8.1</span>
+        <span class="version">v8.3</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="testBtn" aria-label="Test mode" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2.2h12.4a1.5 1.5 0 0 0 1.3-2.2L14 9V3M7.5 15h9"/></svg></button>
@@ -480,12 +489,15 @@
             </div>
           </div>
         </div>
-        <div class="insert-section-box cp-box">
-          <div class="cp-head">
-            <span class="cp-title">Chord player</span>
-            <div class="cp-key"><button type="button" id="cpDown" aria-label="Key down">−</button><span id="cpKey">C</span><button type="button" id="cpUp" aria-label="Key up">+</button></div>
+        <div class="insert-section-box cp-box" id="cpBox">
+          <button type="button" class="insert-toggle" id="cpToggle" aria-expanded="true"><span>Chord player</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg></button>
+          <div class="insert-body">
+            <div class="cp-head">
+              <div class="cp-key"><button type="button" id="cpDown" aria-label="Key down">−</button><span id="cpKey">C</span><button type="button" id="cpUp" aria-label="Key up">+</button></div>
+              <div class="cp-key"><button type="button" id="cpVolDown" aria-label="Volume down">−</button><span class="vol-label">Vol 6</span><button type="button" id="cpVolUp" aria-label="Volume up">+</button></div>
+            </div>
+            <div class="cp-grid" id="cpGrid"></div>
           </div>
-          <div class="cp-grid" id="cpGrid"></div>
         </div>
         <div class="wizard-actions">
           <button class="secondary" data-step="2">Back</button>
@@ -519,6 +531,8 @@
   </div>
 </div>
 <div class="toast" id="toast"></div>
+
+<div id="rotateMsg">Please turn your phone upright.<br>Band Book works in portrait only.</div>
 
 <script>
 const STORE_KEY = 'bandbook.songs.v1';
@@ -965,20 +979,27 @@ function openEditor(isNew, opts){
   const song = isNew ? null : currentSong();
   currentId = isNew ? null : currentId;
   const parsed = parseStoredContent(song ? (song.content || '') : '');
+  const probe = restructureRows(parsed);
+  const useRows = testOn || probe.mixed;
   draft = {
     id: song ? song.id : null,
     title: song ? song.title : '',
     artist: song ? (song.artist || '') : '',
     key: song ? (song.key || '') : '',
     tempo: song ? (song.tempo || '') : '',
-    lyrics: parsed.lyrics,
-    originalLyrics: parsed.lyrics,
-    chordMap: parsed.chordMap,
-    marks: song ? marksFromStored(parsed.lyrics, parsed.chordMap) : {},
-    instrumentals: {}
+    lyrics: useRows ? probe.lyrics : parsed.lyrics,
+    originalLyrics: useRows ? probe.lyrics : parsed.lyrics,
+    chordMap: useRows ? probe.chordMap : parsed.chordMap,
+    marks: {},
+    instrumentals: useRows ? probe.instrumentals : {},
+    layouts: useRows ? probe.layouts : {},
+    mixed: useRows && probe.mixed
   };
+  if (song) draft.marks = marksFromStored(draft.lyrics, draft.chordMap);
   draft.keyConfirmed = draft.key;
-  loadStoredInstrumentals(parsed.chordMap);
+  if (useRows){
+    Object.keys(draft.instrumentals).forEach(k => { while (draft.instrumentals[k].length < 4) draft.instrumentals[k].push(''); });
+  } else loadStoredInstrumentals(parsed.chordMap);
   $('#fTitle').value = draft.title;
   $('#fArtist').value = draft.artist;
   $('#fKey').value = draft.key;
@@ -1046,6 +1067,12 @@ function remapDraftByDiff(oldText, newText){
     const oi = Number(key);
     if (map.has(oi)) inst[map.get(oi)] = draft.instrumentals[key];
   });
+  const lay = {};
+  Object.keys(draft.layouts || {}).forEach(key => {
+    const oi = Number(key);
+    if (map.has(oi)) lay[map.get(oi)] = draft.layouts[key];
+  });
+  draft.layouts = lay;
   draft.marks = marks;
   draft.instrumentals = inst;
   draft.originalLyrics = newText;
@@ -1250,8 +1277,111 @@ function sectionBounds(labelLine){
   return {start: labelLine + 1, end};
 }
 
+function chordOnlyNameLine(line){
+  const m = String(line).trim().match(/^\[([^\]]+)\]$/);
+  return !!m && /\b(intro|outro|solo|break)\b/i.test(m[1]);
+}
+function rowMode(){ return testOn || !!(draft && draft.mixed); }
+function sectionLyricIdx(label){
+  const lines = draft.lyrics.split('\n');
+  const {start, end} = sectionBounds(label);
+  const out = [];
+  for (let j = start; j < end; j++) if (lines[j].trim() && !isMetaLine(lines[j])) out.push(j);
+  return out;
+}
+function prepRows(){
+  if (!rowMode()) return;
+  draft.layouts = draft.layouts || {};
+  draft.lyrics.split('\n').forEach((ln, li) => {
+    if (!lineIsSection(ln) || !isInstrumentalSection(li)) return;
+    ensureInstrumental(li);
+    const arr = draft.instrumentals[li];
+    const lyr = sectionLyricIdx(li);
+    let lay = draft.layouts[li];
+    if (!Array.isArray(lay)){
+      lay = [];
+      for (let k = 0; k < Math.ceil(arr.length / 4); k++) lay.push('R');
+      lyr.forEach(() => lay.push('L'));
+    }
+    let nl = lay.filter(x => x === 'L').length;
+    while (nl > lyr.length){ lay.splice(lay.lastIndexOf('L'), 1); nl--; }
+    while (nl < lyr.length){ lay.push('L'); nl++; }
+    lyr.forEach((lineNo, k) => {
+      const keys = Object.keys(draft.marks).filter(key => { const m = key.match(/^l(\d+)t(\d+)$/); return m && Number(m[1]) === lineNo; });
+      if (!keys.length) return;
+      keys.sort((a, b) => Number(a.split('t')[1]) - Number(b.split('t')[1]));
+      const chords = [];
+      keys.forEach(key => { String(draft.marks[key]).split(/\s+/).filter(Boolean).forEach(c => chords.push(c)); delete draft.marks[key]; });
+      if (!chords.length) return;
+      while (arr.length % 4) arr.push('');
+      let cnt = 0, pos = -1, r0 = 0;
+      for (let p = 0; p < lay.length; p++){
+        if (lay[p] === 'L'){ if (cnt === k){ pos = p; break; } cnt++; } else r0++;
+      }
+      const rowsNew = Math.ceil(chords.length / 4);
+      while (chords.length % 4) chords.push('');
+      arr.splice(r0 * 4, 0, ...chords);
+      for (let q = 0; q < rowsNew; q++) lay.splice(pos, 0, 'R');
+    });
+    const need = Math.ceil(arr.length / 4);
+    let nr = lay.filter(x => x === 'R').length;
+    while (nr > need){ lay.splice(lay.lastIndexOf('R'), 1); nr--; }
+    while (nr < need){ lay.push('R'); nr++; }
+    draft.layouts[li] = lay;
+  });
+}
+function restructureRows(parsed){
+  const lines = parsed.lyrics.split('\n'), cm = parsed.chordMap;
+  const info = {};
+  let mixed = false;
+  lines.forEach((l, i) => {
+    if (!lineIsSection(l)) return;
+    let end = lines.length;
+    for (let j = i + 1; j < lines.length; j++) if (lineIsSection(lines[j])){ end = j; break; }
+    let lyr = 0, co = 0;
+    for (let j = i + 1; j < end; j++){
+      if (isMetaLine(lines[j])) continue;
+      if (lines[j].trim()) lyr++; else if (cm[j] && cm[j].length) co++;
+    }
+    const named = chordOnlyNameLine(l);
+    info[i] = {end, inst: lyr === 0 || named};
+    if (named && lyr > 0 && co > 0) mixed = true;
+  });
+  const newLines = [], map = {}, cmNew = {}, inst = {}, layouts = {};
+  const emit = j => { map[j] = newLines.length; newLines.push(lines[j]); if (cm[j]) cmNew[map[j]] = cm[j]; };
+  const chunkRows = (list, rows, lay) => {
+    for (let k = 0; k < list.length; k += 4){
+      const r = list.slice(k, k + 4).map(c => c.chord === '-' ? '' : c.chord);
+      while (r.length < 4) r.push('');
+      rows.push(r); lay.push('R');
+    }
+  };
+  let i = 0;
+  while (i < lines.length){
+    if (info[i] && info[i].inst){
+      const end = info[i].end;
+      emit(i);
+      const label = map[i], rows = [], lay = [];
+      for (let j = i + 1; j < end; j++){
+        const ln = lines[j];
+        if (isMetaLine(ln)){ emit(j); continue; }
+        if (!ln.trim()){
+          if (cm[j] && cm[j].length) chunkRows(cm[j], rows, lay); else emit(j);
+          continue;
+        }
+        if (cm[j] && cm[j].length) chunkRows(cm[j], rows, lay);
+        map[j] = newLines.length; newLines.push(ln); lay.push('L');
+      }
+      inst[label] = rows.flat();
+      layouts[label] = lay;
+      i = end;
+    } else { emit(i); i++; }
+  }
+  return {lyrics: newLines.join('\n'), chordMap: cmNew, instrumentals: inst, layouts, mixed};
+}
 function isInstrumentalSection(labelLine){
   const lines = draft.lyrics.split('\n');
+  if (rowMode() && chordOnlyNameLine(lines[labelLine])) return true;
   const {start, end} = sectionBounds(labelLine);
   for (let j = start; j < end; j++){
     if (lines[j].trim() && !isMetaLine(lines[j])) return false;
@@ -1381,6 +1511,29 @@ function instrumentalHTML(labelLine){
   </div>`;
 }
 
+function instrumentalBlockHTML(label){
+  const arr = draft.instrumentals[label], lay = draft.layouts[label];
+  const lyr = sectionLyricIdx(label), lines = draft.lyrics.split('\n');
+  let r = 0, l = 0;
+  const items = lay.map(x => {
+    if (x === 'R'){
+      const base = r * 4; r++;
+      return `<div class="inst-item"><span class="drag-h" data-drag aria-label="Drag row">⠿</span><div class="inst-row">` +
+        arr.slice(base, base + 4).map((v, c) => `<input class="chord-input" data-inst="${label}" data-ci="${base + c}" value="${esc(v)}" placeholder="—" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="next">`).join('') + `</div></div>`;
+    }
+    const ln = lyr[l++];
+    return `<div class="inst-item" data-lyric data-li="${ln}"><span class="drag-sp"></span><span class="inst-lyric">${esc(lines[ln])}</span></div>`;
+  });
+  return `<div class="inst-box">
+    <div class="inst-title">Chords only</div>
+    <div class="cp-items" data-sec="${label}">${items.join('')}</div>
+    <div class="inst-tools">
+      <button class="mini-btn copy" data-add-inst="${label}">+ Add 4</button>
+      <button class="mini-btn" data-remove-inst="${label}">− Remove last</button>
+    </div>
+  </div>`;
+}
+
 function remapDraftLines(at, count){
   const remap = obj => {
     const out = {};
@@ -1399,6 +1552,12 @@ function remapDraftLines(at, count){
     inst[li >= at ? li + count : li] = draft.instrumentals[key];
   });
   draft.instrumentals = inst;
+  const lay = {};
+  Object.keys(draft.layouts || {}).forEach(key => {
+    const li = Number(key);
+    lay[li >= at ? li + count : li] = draft.layouts[key];
+  });
+  draft.layouts = lay;
 }
 
 function addInstrumentalSection(label, position){
@@ -1515,6 +1674,8 @@ function widenInput(input){
 }
 function renderChordEntry(){
   refreshInsertPositions();
+  prepRows();
+  const consumed = new Set();
   const box = $('#entryLyrics');
   const lines = draft.lyrics.split('\n');
   const hasInst = lines.some((line, li) => lineIsSection(line) && isInstrumentalSection(li));
@@ -1524,6 +1685,7 @@ function renderChordEntry(){
   }
   const chunks = [];
   lines.forEach((line, li) => {
+    if (consumed.has(li)) return;
     if (!line.trim()){ chunks.push('<div style="height:10px"></div>'); return; }
     if (noteLineValue(line) !== null){
       chunks.push(`<div class="section-note" data-li="${li}"><span class="note-tag">NOTE</span><span>${esc(noteLineValue(line))}</span></div>`);
@@ -1540,7 +1702,10 @@ function renderChordEntry(){
         <button class="mini-btn copy" data-copy="${li}">Copy</button>
         <button class="mini-btn" data-paste="${li}">Paste</button>
         <button class="mini-btn" data-clear="${li}">Clear</button></div>`);
-      if (isInstrumentalSection(li)) chunks.push(instrumentalHTML(li));
+      if (isInstrumentalSection(li)){
+        if (rowMode()){ chunks.push(instrumentalBlockHTML(li)); sectionLyricIdx(li).forEach(j => consumed.add(j)); }
+        else chunks.push(instrumentalHTML(li));
+      }
       return;
     }
     const tokens = tokensForLine(line);
@@ -1629,17 +1794,35 @@ function renderChordEntry(){
 }
 
 function buildChordPro(){
+  prepRows();
   const lines = draft.lyrics.split('\n');
   const out = [];
+  const consumed = new Set();
   let skipLine = -1;
   lines.forEach((line, li) => {
-    if (li === skipLine) return;
+    if (li === skipLine || consumed.has(li)) return;
     const nv = noteLineValue(line);
     if (nv !== null){ if (nv) out.push('[Note: ' + nv + ']'); return; }
     const kv = keyLineValue(line);
     if (kv){ out.push('[Key: ' + kv + ']'); return; }
     if (lineIsSection(line)){
       out.push(line.trim());
+      if (isInstrumentalSection(li) && rowMode()){
+        const arr = draft.instrumentals[li], lay = draft.layouts[li], lyr = sectionLyricIdx(li);
+        let r = 0, l = 0;
+        const items = lay.map(x => x === 'R'
+          ? {row: arr.slice(r * 4, r * 4 + 4).map(c => c.trim()), r: r++}
+          : {text: lines[lyr[l++]]});
+        items.forEach(it => { if (it.row) while (it.row.length && !it.row[it.row.length - 1]) it.row.pop(); });
+        while (items.length && items[items.length - 1].row && !items[items.length - 1].row.length) items.pop();
+        items.forEach(it => {
+          if (it.text !== undefined) out.push(it.text);
+          else if (!it.row.length) out.push('[-]');
+          else out.push(it.row.map(c => '[' + (c ? convertNumberChord(c, li).trim() : '-') + ']').join('  '));
+        });
+        lyr.forEach(j => consumed.add(j));
+        return;
+      }
       if (isInstrumentalSection(li)){
         if (lines[li + 1] !== undefined && lines[li + 1].length && !lines[li + 1].trim()) skipLine = li + 1;
         ensureInstrumental(li);
@@ -1847,7 +2030,7 @@ function commitMark(input){
   draft.marks[key] = vals.join('  ');
 }
 function adjSnap(){
-  return {d: draft, lyrics: draft.lyrics, marks: JSON.parse(JSON.stringify(draft.marks)), inst: JSON.parse(JSON.stringify(draft.instrumentals || {}))};
+  return {d: draft, lyrics: draft.lyrics, marks: JSON.parse(JSON.stringify(draft.marks)), inst: JSON.parse(JSON.stringify(draft.instrumentals || {})), layouts: JSON.parse(JSON.stringify(draft.layouts || {}))};
 }
 function adjPush(){ adjUndo.push(adjSnap()); if (adjUndo.length > 60) adjUndo.shift(); }
 function adjInput(lf){
@@ -1942,6 +2125,7 @@ function adjUndoLast(){
   const was = $('#entryLyrics').contains(document.activeElement);
   draft.marks = s.marks;
   draft.instrumentals = s.inst;
+  draft.layouts = s.layouts || {};
   adjRender(was);
 }
 [['adjLeft', () => adjMove(-1)], ['adjRight', () => adjMove(1)], ['adjAdd', adjAdd], ['adjDel', adjDelete], ['adjUndo', adjUndoLast]].forEach(([id, fn]) => {
@@ -1984,6 +2168,7 @@ $('#testBtn').onclick = () => {
   toast(testOn ? 'Test mode on: chord player in Step 3' : 'Test mode off');
 };
 syncTest();
+try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait').catch(() => {}); } catch(e){}
 let cpRoot = 0;
 const CP_STEPS = [0,2,4,5,7,9];
 const CP_FLAT_ROOTS = [1,3,5,8,10];
@@ -2000,11 +2185,13 @@ function cpRender(){
   grid.innerHTML = '';
   [false, true].forEach(minor => {
     CP_STEPS.forEach(st => {
-      const r = (cpRoot + st) % 12;
+      const base = cpRoot > 6 ? cpRoot - 12 : cpRoot;
+      const r = base + st;
+      const nm = names[(cpRoot + st) % 12];
       const b = document.createElement('button');
       b.type = 'button';
       b.className = minor ? 'min' : '';
-      b.textContent = names[r] + (minor ? 'm' : '');
+      b.textContent = nm + (minor ? 'm' : '');
       b.addEventListener('pointerdown', e => {
         e.preventDefault();
         b.classList.add('down');
@@ -2015,8 +2202,84 @@ function cpRender(){
     });
   });
 }
+function setCpCollapsed(c){
+  $('#cpBox').classList.toggle('collapsed', c);
+  $('#cpToggle').setAttribute('aria-expanded', c ? 'false' : 'true');
+  try { localStorage.setItem('bandbook.cpcollapsed', c ? '1' : '0'); } catch(e){}
+}
+$('#cpToggle').onclick = () => setCpCollapsed(!$('#cpBox').classList.contains('collapsed'));
+if (localStorage.getItem('bandbook.cpcollapsed') === '1') setCpCollapsed(true);
+[['#cpVolDown', -1], ['#cpVolUp', 1]].forEach(([sel, d]) => {
+  const b = $(sel); let last = 0;
+  const go = () => { const n = Date.now(); if (n - last < 250) return; last = n; volStep(d); };
+  b.addEventListener('pointerdown', e => { e.preventDefault(); go(); });
+  b.addEventListener('click', e => { if (e.detail === 0 && !window.__synth) go(); });
+});
+setTimeout(updateVolume, 0);
 $('#cpDown').onclick = () => { cpRoot = (cpRoot + 11) % 12; cpRender(); };
 $('#cpUp').onclick = () => { cpRoot = (cpRoot + 1) % 12; cpRender(); };
+(function(){
+  const box = $('#entryLyrics');
+  let d = null;
+  const tick = () => {
+    if (!d) return;
+    const br = box.getBoundingClientRect();
+    if (d.y < br.top + 40) box.scrollTop -= 8;
+    else if (d.y > br.bottom - 40) box.scrollTop += 8;
+    d.item.style.transform = 'translateY(' + (d.y - d.startY + box.scrollTop - d.startScroll) + 'px)';
+    const others = d.items.filter(it => it !== d.item);
+    let to = 0;
+    others.forEach(it => { const r = it.getBoundingClientRect(); if (r.top + r.height / 2 < d.y) to++; });
+    d.to = to;
+    const ref = others[to];
+    const top = ref ? ref.offsetTop - 4 : (others.length ? others[others.length - 1].offsetTop + others[others.length - 1].offsetHeight + 2 : 0);
+    d.line.style.top = top + 'px';
+    d.raf = requestAnimationFrame(tick);
+  };
+  const finish = commit => {
+    if (!d) return;
+    const x = d; d = null;
+    cancelAnimationFrame(x.raf);
+    x.item.classList.remove('dragging');
+    x.item.style.transform = '';
+    x.line.remove();
+    if (commit && x.to !== x.from) commitRowDrag(x.sec, x.from, x.to);
+  };
+  box.addEventListener('pointerdown', e => {
+    const h = e.target.closest('[data-drag]');
+    if (!h || d) return;
+    e.preventDefault();
+    const item = h.closest('.inst-item'), wrap = item.parentElement;
+    const items = [...wrap.children].filter(c => c.classList.contains('inst-item'));
+    const line = document.createElement('div');
+    line.className = 'drop-line';
+    wrap.appendChild(line);
+    d = {item, items, line, sec: Number(wrap.dataset.sec), from: items.indexOf(item), to: items.indexOf(item), startY: e.clientY, y: e.clientY, startScroll: box.scrollTop, raf: 0};
+    try { h.setPointerCapture(e.pointerId); } catch(_){}
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    item.classList.add('dragging');
+    tick();
+  });
+  box.addEventListener('pointermove', e => { if (d) { d.y = e.clientY; e.preventDefault(); } });
+  box.addEventListener('pointerup', () => finish(true));
+  box.addEventListener('pointercancel', () => finish(false));
+})();
+function commitRowDrag(sec, from, to){
+  const arr = draft.instrumentals[sec], lay = draft.layouts[sec];
+  if (!arr || !lay) return;
+  adjPush();
+  while (arr.length % 4) arr.push('');
+  const rows = [];
+  for (let k = 0; k < arr.length; k += 4) rows.push(arr.slice(k, k + 4));
+  let r = 0;
+  const items = lay.map(x => x === 'R' ? {row: rows[r++]} : {});
+  const [mv] = items.splice(from, 1);
+  items.splice(to, 0, mv);
+  draft.layouts[sec] = items.map(x => x.row ? 'R' : 'L');
+  draft.instrumentals[sec] = items.filter(x => x.row).flatMap(x => x.row);
+  lastFocus = null;
+  adjRender(false);
+}
 let qeActive = false;
 function exitQuickEdit(){
   qeActive = false;
