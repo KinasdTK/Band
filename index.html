@@ -277,6 +277,9 @@
   .cp-key{display:flex;align-items:center;gap:8px}
   .cp-key button{width:32px;height:30px;border-radius:9px;background:var(--surface2);color:var(--text);font-size:18px;font-weight:700}
   .cp-key span{min-width:44px;text-align:center;font-size:12px;font-weight:750;white-space:nowrap}
+  .cp-key button.cp-tog{width:auto;padding:0 12px;font-size:13px}
+  .cp-key button.cp-tog.on{background:var(--accent);color:#fff}
+  .cp-grid.sev button{font-size:11px}
   .cp-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;width:100%;max-width:420px}
   .cp-grid button{min-width:0;width:100%;max-height:64px;aspect-ratio:1;border-radius:10px;background:var(--surface2);border:1px solid var(--line);color:var(--text);font-size:13px;font-weight:750;touch-action:manipulation}
   .cp-grid button.min{background:var(--accent-soft);color:var(--accent)}
@@ -299,7 +302,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v8.6</span>
+        <span class="version">v8.7</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -491,6 +494,7 @@
           <button type="button" class="insert-toggle" id="cpToggle" aria-expanded="true"><span>Chord player</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg></button>
           <div class="insert-body">
             <div class="cp-head">
+              <div class="cp-key"><button type="button" id="cp7" class="cp-tog" aria-pressed="false">7th</button></div>
               <div class="cp-key"><button type="button" id="cpDown" aria-label="Key down">−</button><span id="cpKey">C</span><button type="button" id="cpUp" aria-label="Key up">+</button></div>
               <div class="cp-key"><button type="button" id="cpOctDown" aria-label="Octave down">−</button><span class="oct-label">Octave 4</span><button type="button" id="cpOctUp" aria-label="Octave up">+</button></div>
               <div class="cp-key"><button type="button" id="cpVolDown" aria-label="Volume down">−</button><span class="vol-label">Vol 6</span><button type="button" id="cpVolUp" aria-label="Volume up">+</button></div>
@@ -2157,7 +2161,7 @@ if (localStorage.getItem('bandbook.adjustcollapsed') === '1') setAdjustCollapsed
 })();
 const testOn = true;
 try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait').catch(() => {}); } catch(e){}
-let cpRoot = 0;
+let cpRoot = 0, cp7 = localStorage.getItem('bandbook.cp7') === '1';
 const CP_STEPS = [0,2,4,5,7,9];
 const CP_FLAT_ROOTS = [1,3,5,8,10];
 function cpNames(){ return CP_FLAT_ROOTS.includes(cpRoot) ? FLATS : SHARPS; }
@@ -2171,6 +2175,9 @@ function cpRender(){
   $('#cpKey').textContent = names[cpRoot];
   const grid = $('#cpGrid');
   grid.innerHTML = '';
+  grid.classList.toggle('sev', cp7);
+  $('#cp7').classList.toggle('on', cp7);
+  $('#cp7').setAttribute('aria-pressed', cp7 ? 'true' : 'false');
   [false, true].forEach(minor => {
     CP_STEPS.forEach(st => {
       const base = cpRoot > 6 ? cpRoot - 12 : cpRoot;
@@ -2179,11 +2186,11 @@ function cpRender(){
       const b = document.createElement('button');
       b.type = 'button';
       b.className = minor ? 'min' : '';
-      b.textContent = nm + (minor ? 'm' : '');
+      b.textContent = nm + (minor ? (cp7 ? 'm7' : 'm') : (cp7 ? 'maj7' : ''));
       b.addEventListener('pointerdown', e => {
         e.preventDefault();
         b.classList.add('down');
-        [0, minor ? 3 : 4, 7].forEach(iv => playNote(r + iv));
+        (cp7 ? (minor ? [0, 3, 7, 10] : [0, 4, 7, 11]) : [0, minor ? 3 : 4, 7]).forEach(iv => playNote(r + iv));
       });
       ['pointerup','pointerleave','pointercancel'].forEach(ev => b.addEventListener(ev, () => b.classList.remove('down')));
       grid.appendChild(b);
@@ -2212,6 +2219,11 @@ if (localStorage.getItem('bandbook.cpcollapsed') === '1') setCpCollapsed(true);
 window.addEventListener('orientationchange', () => setTimeout(cpRender, 300));
 window.addEventListener('resize', () => { clearTimeout(window.__cpT); window.__cpT = setTimeout(cpRender, 200); });
 setTimeout(() => { updateVolume(); updateOctave(); }, 0);
+$('#cp7').onclick = () => {
+  cp7 = !cp7;
+  try { localStorage.setItem('bandbook.cp7', cp7 ? '1' : '0'); } catch(e){}
+  cpRender();
+};
 $('#cpDown').onclick = () => { cpRoot = (cpRoot + 11) % 12; cpRender(); };
 $('#cpUp').onclick = () => { cpRoot = (cpRoot + 1) % 12; cpRender(); };
 (function(){
