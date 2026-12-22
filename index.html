@@ -271,6 +271,17 @@
   .qe-on #qeBtn{color:var(--accent);background:var(--accent-soft)}
   .qe-input{font:inherit;color:var(--accent);background:var(--accent-soft);border:1px solid var(--accent);border-radius:5px;padding:0 3px;margin:0;outline:none;text-align:left;min-width:3.4em;box-sizing:border-box;-webkit-user-select:text;user-select:text}
   #testBtn.on{color:var(--accent);background:var(--accent-soft)}
+  .cp-box{display:none}
+  body.test-on .cp-box{display:block}
+  .cp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+  .cp-title{font-size:12px;font-weight:750;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+  .cp-key{display:flex;align-items:center;gap:8px}
+  .cp-key button{width:34px;height:30px;border-radius:9px;background:var(--surface2);color:var(--text);font-size:18px;font-weight:700}
+  .cp-key span{min-width:48px;text-align:center;font-size:13px;font-weight:750}
+  .cp-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+  .cp-grid button{aspect-ratio:1;border-radius:10px;background:var(--surface2);border:1px solid var(--line);color:var(--text);font-size:13px;font-weight:750;touch-action:manipulation}
+  .cp-grid button.min{background:var(--accent-soft);color:var(--accent)}
+  .cp-grid button.down{transform:scale(.94);border-color:var(--accent)}
 </style>
 </head>
 <body>
@@ -280,7 +291,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v7.9</span>
+        <span class="version">v8.1</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="testBtn" aria-label="Test mode" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2.2h12.4a1.5 1.5 0 0 0 1.3-2.2L14 9V3M7.5 15h9"/></svg></button>
@@ -468,6 +479,13 @@
               <div class="piano-keys"></div>
             </div>
           </div>
+        </div>
+        <div class="insert-section-box cp-box">
+          <div class="cp-head">
+            <span class="cp-title">Chord player</span>
+            <div class="cp-key"><button type="button" id="cpDown" aria-label="Key down">−</button><span id="cpKey">C</span><button type="button" id="cpUp" aria-label="Key up">+</button></div>
+          </div>
+          <div class="cp-grid" id="cpGrid"></div>
         </div>
         <div class="wizard-actions">
           <button class="secondary" data-step="2">Back</button>
@@ -823,7 +841,7 @@ function renderLyrics(){
       out.push(`<div class="chord-line inst">${cells}</div>`);
       return;
     }
-    const html = parts.map(p => `<span class="chord-token">${p.chord ? `<span class="chord has" data-qli="${li}" data-qci="${p.ci}">${esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span>` : '<span class="chord">&nbsp;</span>'}<span class="lyric">${esc(p.text)}</span></span>`).join('');
+    const html = parts.map(p => `<span class="chord-token">${p.chord ? `<span class="chord has" data-qli="${li}" data-qci="${p.ci}">${p.chord === '-' ? '&nbsp;' : esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span>` : '<span class="chord">&nbsp;</span>'}<span class="lyric">${esc(p.text)}</span></span>`).join('');
     out.push(`<div class="chord-line">${html}</div>`);
   };
   content.split('\n').forEach((line, li) => {
@@ -891,7 +909,7 @@ function marksFromStored(lyrics, chordMap){
     placed.forEach(item => {
       let idx = tokens.findIndex(t => !t.space && t.end > item.offset);
       if (idx < 0) idx = tokens.findIndex(t => !t.space && t.start >= item.offset);
-      if (idx >= 0) marks['l' + li + 't' + idx] = item.chord;
+      if (idx >= 0) marks['l' + li + 't' + idx] = item.chord === '-' ? '' : item.chord;
     });
   });
   return marks;
@@ -1054,7 +1072,7 @@ function goStep(n, opts){
     }
     renderPlacement();
   }
-  if (n === 3){ adjUndo.length = 0; lastFocus = null; renderChordEntry(); if (opts.line !== undefined) setTimeout(() => scrollEditorToLine(opts.line), 0); }
+  if (n === 3){ cpInitKey(); adjUndo.length = 0; lastFocus = null; renderChordEntry(); if (opts.line !== undefined) setTimeout(() => scrollEditorToLine(opts.line), 0); }
   $$('.wizard-step').forEach(el => el.classList.remove('active'));
   $('#step' + n).classList.add('active');
   $$('.step-pill').forEach(p => {
@@ -1638,8 +1656,9 @@ function buildChordPro(){
     tokens.forEach((tok, ti) => {
       if (tok.space){ result += tok.text; return; }
       const key = 'l' + li + 't' + ti;
-      if (Object.prototype.hasOwnProperty.call(draft.marks, key) && draft.marks[key].trim()){
-        result += '[' + convertNumberChord(draft.marks[key], li).trim() + ']';
+      if (Object.prototype.hasOwnProperty.call(draft.marks, key)){
+        const mv = String(draft.marks[key]);
+        result += '[' + (mv.trim() ? convertNumberChord(mv, li).trim() : '-') + ']';
       }
       result += tok.text;
     });
@@ -1938,24 +1957,12 @@ function setAdjustCollapsed(c){
 }
 $('#adjustToggle').onclick = () => setAdjustCollapsed(!$('#adjustToggle').closest('.insert-section-box').classList.contains('collapsed'));
 if (localStorage.getItem('bandbook.adjustcollapsed') === '1') setAdjustCollapsed(true);
-let testOn = localStorage.getItem('bandbook.testmode') === '1';
-function syncTest(){
-  $('#testBtn').classList.toggle('on', testOn);
-  $('#testBtn').setAttribute('aria-pressed', testOn ? 'true' : 'false');
-}
-$('#testBtn').onclick = () => {
-  testOn = !testOn;
-  try { localStorage.setItem('bandbook.testmode', testOn ? '1' : '0'); } catch(e){}
-  syncTest();
-  toast(testOn ? 'Test mode on: swipe right from the left edge to go back' : 'Test mode off');
-};
-syncTest();
 (function(){
   let sw = null;
   const viewer = $('#screen-viewer');
   viewer.addEventListener('touchstart', e => {
     const c = e.touches[0];
-    sw = (testOn && e.touches.length === 1 && c.clientX <= 28) ? {x: c.clientX, y: c.clientY} : null;
+    sw = (e.touches.length === 1 && c.clientX <= 28) ? {x: c.clientX, y: c.clientY} : null;
   }, { passive: true });
   viewer.addEventListener('touchend', e => {
     if (!sw) return;
@@ -1964,6 +1971,52 @@ syncTest();
     if (dx > 70 && dy < 60 && viewer.classList.contains('active') && !(document.activeElement && document.activeElement.classList.contains('qe-input'))) show('library');
   }, { passive: true });
 })();
+let testOn = localStorage.getItem('bandbook.testmode') === '1';
+function syncTest(){
+  document.body.classList.toggle('test-on', testOn);
+  $('#testBtn').classList.toggle('on', testOn);
+  $('#testBtn').setAttribute('aria-pressed', testOn ? 'true' : 'false');
+}
+$('#testBtn').onclick = () => {
+  testOn = !testOn;
+  try { localStorage.setItem('bandbook.testmode', testOn ? '1' : '0'); } catch(e){}
+  syncTest();
+  toast(testOn ? 'Test mode on: chord player in Step 3' : 'Test mode off');
+};
+syncTest();
+let cpRoot = 0;
+const CP_STEPS = [0,2,4,5,7,9];
+const CP_FLAT_ROOTS = [1,3,5,8,10];
+function cpNames(){ return CP_FLAT_ROOTS.includes(cpRoot) ? FLATS : SHARPS; }
+function cpInitKey(){
+  const tonic = tonicOf((draft && draft.key) || 'C');
+  cpRoot = tonic && NOTE_INDEX[tonic] !== undefined ? NOTE_INDEX[tonic] : 0;
+  cpRender();
+}
+function cpRender(){
+  const names = cpNames();
+  $('#cpKey').textContent = names[cpRoot];
+  const grid = $('#cpGrid');
+  grid.innerHTML = '';
+  [false, true].forEach(minor => {
+    CP_STEPS.forEach(st => {
+      const r = (cpRoot + st) % 12;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = minor ? 'min' : '';
+      b.textContent = names[r] + (minor ? 'm' : '');
+      b.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        b.classList.add('down');
+        [0, minor ? 3 : 4, 7].forEach(iv => playNote(r + iv));
+      });
+      ['pointerup','pointerleave','pointercancel'].forEach(ev => b.addEventListener(ev, () => b.classList.remove('down')));
+      grid.appendChild(b);
+    });
+  });
+}
+$('#cpDown').onclick = () => { cpRoot = (cpRoot + 11) % 12; cpRender(); };
+$('#cpUp').onclick = () => { cpRoot = (cpRoot + 1) % 12; cpRender(); };
 let qeActive = false;
 function exitQuickEdit(){
   qeActive = false;
