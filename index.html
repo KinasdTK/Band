@@ -271,6 +271,7 @@
   .qe-on #transDown,.qe-on #transUp,.qe-on #numBtn,.qe-on #lyricBtn,.qe-on .font-pill,.qe-on #editBtn,.qe-on [data-note-add],.qe-on [data-note-edit]{pointer-events:none;opacity:.35}
   .qe-on #qeBtn{color:var(--accent);background:var(--accent-soft)}
   .qe-input{font:inherit;color:var(--accent);background:var(--accent-soft);border:1px solid var(--accent);border-radius:5px;padding:0 3px;margin:0;outline:none;text-align:left;min-width:3.4em;box-sizing:border-box;-webkit-user-select:text;user-select:text}
+  #testOptions button.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
 </style>
 </head>
 <body>
@@ -280,7 +281,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v7.6</span>
+        <span class="version">v7.7</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="testBtn" aria-label="Test mode" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2.2h12.4a1.5 1.5 0 0 0 1.3-2.2L14 9V3M7.5 15h9"/></svg></button>
@@ -354,7 +355,7 @@
       </div>
       <button class="tool" id="numBtn"><span class="ico">123</span>Numbers</button>
       <button class="tool" id="lyricBtn"><span class="ico">♪</span><span id="lyricLabel">Hide lyrics</span></button>
-      <button class="tool hidden" id="qeBtn"><span class="ico">✎</span>Quick edit</button>
+      <button class="tool" id="qeBtn"><span class="ico">✎</span>Quick edit</button>
       <button class="tool" id="scrollBtn"><span class="ico">⤓</span><span id="scrollLabel">Next section</span></button>
     </div></div>
   </section>
@@ -487,6 +488,17 @@
     <button id="exportBtn">Export songbook (.json)</button>
     <button id="importBtn">Import songbook</button>
     <button id="themeBtn">Toggle light / dark</button>
+  </div>
+</div>
+<div class="sheet" id="testSheet">
+  <div class="grabber"></div>
+  <h3>Test mode</h3>
+  <p>Song viewer: how the Next section button jumps.</p>
+  <div class="sheet-actions" id="testOptions">
+    <button data-jm="1">Instant — current</button>
+    <button data-jm="2">Fast glide — about 0.2 seconds</button>
+    <button data-jm="3">Instant, one line above section</button>
+    <button data-jm="4">Fast glide, one line above section</button>
   </div>
 </div>
 <input type="file" id="importFile" accept=".json,application/json" class="hidden">
@@ -1714,18 +1726,37 @@ function changeFont(delta){
   localStorage.setItem('bandbook.font', fontSize);
   renderLyrics();
 }
+function jumpTo(y){
+  y = Math.max(0, y);
+  if (jumpMode === 2 || jumpMode === 4){
+    const from = window.scrollY, dist = y - from, dur = 200, t0 = performance.now();
+    const step = now => {
+      const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+      window.scrollTo({top: from + dist * e, behavior: 'instant'});
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  } else window.scrollTo({top: y, behavior: 'instant'});
+}
 function nextSection(){
   const bar = document.querySelector('#screen-viewer .topbar');
   const limit = (bar ? bar.offsetHeight : 60) + 4;
+  const above = jumpMode === 3 || jumpMode === 4;
+  const anchorOf = el => {
+    if (!above) return el;
+    let prev = el.previousElementSibling;
+    while (prev && prev.offsetHeight <= 12) prev = prev.previousElementSibling;
+    return prev || el;
+  };
   const labels = [...document.querySelectorAll('#lyrics .section-label')];
-  const next = labels.find(el => el.getBoundingClientRect().top > limit + 6);
+  const next = labels.find(el => anchorOf(el).getBoundingClientRect().top > limit + 6);
   if (!next){
     const max = document.documentElement.scrollHeight - window.innerHeight;
     if (window.scrollY >= max - 4){ toast('End of song'); return; }
-    window.scrollTo({top: max, behavior: 'instant'});
+    jumpTo(max);
     return;
   }
-  window.scrollTo({top: window.scrollY + next.getBoundingClientRect().top - limit, behavior: 'instant'});
+  jumpTo(window.scrollY + anchorOf(next).getBoundingClientRect().top - limit);
 }
 function stopScroll(){}
 
@@ -1794,7 +1825,7 @@ if (localStorage.getItem('bandbook.insertcollapsed') === '1') setInsertCollapsed
       e.preventDefault();
       const el = e.target;
       if (el.closest && el.closest('input, textarea, select')) el.focus();
-      else if (el.click) el.click();
+      else if (el.click){ window.__synth = true; el.click(); window.__synth = false; }
     }
     lastTap = now;
   }, { passive: false });
@@ -1916,7 +1947,7 @@ function adjUndoLast(){
   const b = $('#' + id);
   b.addEventListener('mousedown', e => e.preventDefault());
   b.addEventListener('pointerdown', e => { e.preventDefault(); fn(); });
-  b.addEventListener('click', e => { if (e.detail === 0) fn(); });
+  b.addEventListener('click', e => { if (e.detail === 0 && !window.__synth) fn(); });
 });
 function setAdjustCollapsed(c){
   $('#adjustToggle').closest('.insert-section-box').classList.toggle('collapsed', c);
@@ -1925,19 +1956,20 @@ function setAdjustCollapsed(c){
 }
 $('#adjustToggle').onclick = () => setAdjustCollapsed(!$('#adjustToggle').closest('.insert-section-box').classList.contains('collapsed'));
 if (localStorage.getItem('bandbook.adjustcollapsed') === '1') setAdjustCollapsed(true);
-let testOn = localStorage.getItem('bandbook.testmode') === '1';
+let jumpMode = Number(localStorage.getItem('bandbook.jumpmode')) || 1;
 function syncTest(){
-  $('#testBtn').classList.toggle('on', testOn);
-  $('#testBtn').setAttribute('aria-pressed', testOn ? 'true' : 'false');
-  $('#qeBtn').classList.toggle('hidden', !testOn);
-  if (!testOn) exitQuickEdit();
+  $('#testBtn').classList.toggle('on', jumpMode !== 1);
+  $$('#testOptions button').forEach(b => b.classList.toggle('on', Number(b.dataset.jm) === jumpMode));
 }
-$('#testBtn').onclick = () => {
-  testOn = !testOn;
-  try { localStorage.setItem('bandbook.testmode', testOn ? '1' : '0'); } catch(e){}
-  syncTest();
-  toast(testOn ? 'Test mode on: Quick edit added to the viewer' : 'Test mode off');
-};
+function closeTest(){ $('#testSheet').classList.remove('open'); if (!$('#menuSheet').classList.contains('open')) $('#sheetBackdrop').classList.remove('open'); }
+$('#testBtn').onclick = () => { $('#sheetBackdrop').classList.add('open'); $('#testSheet').classList.add('open'); };
+$('#sheetBackdrop').addEventListener('click', closeTest);
+$$('#testOptions button').forEach(b => b.onclick = () => {
+  jumpMode = Number(b.dataset.jm);
+  try { localStorage.setItem('bandbook.jumpmode', String(jumpMode)); } catch(e){}
+  syncTest(); closeTest();
+  toast('Next section: ' + b.textContent.split(' — ')[0]);
+});
 let qeActive = false;
 function exitQuickEdit(){
   qeActive = false;
@@ -1947,10 +1979,11 @@ function exitQuickEdit(){
 function startQuickEdit(el){
   if (el.querySelector('.qe-input')) return;
   const original = el.textContent.replace(/\u00a0/g, '').trim();
+  const shown = original === '-' ? '' : original;
   const w = Math.max(el.offsetWidth, 56), h = el.offsetHeight;
   const input = document.createElement('input');
   input.className = 'qe-input';
-  input.value = original === '-' ? '' : original;
+  input.value = shown;
   input.autocapitalize = 'characters';
   input.autocomplete = 'off';
   input.spellcheck = false;
@@ -1960,25 +1993,35 @@ function startQuickEdit(el){
   el.textContent = '';
   el.appendChild(input);
   let finished = false;
-  const cancel = () => {
-    if (finished) return;
-    finished = true;
-    el.textContent = original || '\u00a0';
-  };
+  const clean = () => input.value.replace(/[\[\]\n]/g, '').trim();
+  const restore = () => { el.textContent = original || '\u00a0'; };
+  const cancel = () => { if (finished) return; finished = true; restore(); };
+  const li = Number(el.dataset.qli), ci = Number(el.dataset.qci);
   input.addEventListener('keydown', e => {
     if (e.key === 'Enter'){
       e.preventDefault();
-      const val = input.value.replace(/[\[\]\n]/g, '').trim();
-      if (!val){ cancel(); return; }
+      const val = clean();
       finished = true;
-      applyQuickEdit(Number(el.dataset.qli), Number(el.dataset.qci), val);
+      if (!val || val === shown){ restore(); exitQuickEdit(); return; }
+      writeQuickEdit(li, ci, val);
+      exitQuickEdit();
+      renderLyrics();
+      toast('Chord updated');
     } else if (e.key === 'Escape'){ cancel(); }
   });
-  input.addEventListener('blur', cancel);
+  input.addEventListener('blur', () => {
+    if (finished) return;
+    finished = true;
+    const val = clean();
+    if (!val || val === shown){ restore(); return; }
+    writeQuickEdit(li, ci, val);
+    el.textContent = val;
+    toast('Chord updated');
+  });
   input.focus();
   input.select();
 }
-function applyQuickEdit(li, ci, val){
+function writeQuickEdit(li, ci, val){
   const s = currentSong();
   if (!s) return;
   const lines = (s.content || '').split('\n');
@@ -1986,9 +2029,6 @@ function applyQuickEdit(li, ci, val){
   lines[li] = lines[li].replace(/\[([^\]]+)\]/g, (m) => (n++ === ci ? '[' + val + ']' : m));
   s.content = lines.join('\n');
   save();
-  exitQuickEdit();
-  renderLyrics();
-  toast('Chord updated');
 }
 $('#qeBtn').onclick = () => {
   if (qeActive){ exitQuickEdit(); return; }
@@ -2241,14 +2281,18 @@ function setupPiano(panel){
   const octStep = d => { const n = pianoOctave + d; if (n >= 1 && n <= 7){ pianoOctave = n; updateOctave(); } };
   [['.oct-down', -1], ['.oct-up', 1]].forEach(([sel, d]) => {
     const b = panel.querySelector(sel);
-    b.addEventListener('pointerdown', e => { e.preventDefault(); octStep(d); });
-    b.addEventListener('click', e => { if (e.detail === 0) octStep(d); });
+    let last = 0;
+    const go = () => { const n = Date.now(); if (n - last < 250) return; last = n; octStep(d); };
+    b.addEventListener('pointerdown', e => { e.preventDefault(); go(); });
+    b.addEventListener('click', e => { if (e.detail === 0 && !window.__synth) go(); });
   });
   [['.vol-down', -1], ['.vol-up', 1]].forEach(([sel, d]) => {
     const b = panel.querySelector(sel);
     if (!b) return;
-    b.addEventListener('pointerdown', e => { e.preventDefault(); volStep(d); });
-    b.addEventListener('click', e => { if (e.detail === 0) volStep(d); });
+    let last = 0;
+    const go = () => { const n = Date.now(); if (n - last < 250) return; last = n; volStep(d); };
+    b.addEventListener('pointerdown', e => { e.preventDefault(); go(); });
+    b.addEventListener('click', e => { if (e.detail === 0 && !window.__synth) go(); });
   });
   panel.querySelectorAll('.piano-head button').forEach(b => b.addEventListener('mousedown', e => e.preventDefault()));
 }
