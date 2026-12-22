@@ -270,17 +270,15 @@
   .qe-on #transDown,.qe-on #transUp,.qe-on #numBtn,.qe-on #lyricBtn,.qe-on .font-pill,.qe-on #editBtn,.qe-on [data-note-add],.qe-on [data-note-edit]{pointer-events:none;opacity:.35}
   .qe-on #qeBtn{color:var(--accent);background:var(--accent-soft)}
   .qe-input{font:inherit;color:var(--accent);background:var(--accent-soft);border:1px solid var(--accent);border-radius:5px;padding:0 3px;margin:0;outline:none;text-align:left;min-width:3.4em;box-sizing:border-box;-webkit-user-select:text;user-select:text}
-  #testBtn.on{color:var(--accent);background:var(--accent-soft)}
-  .cp-box{display:none}
-  body.test-on .cp-box{display:block}
-  .cp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;gap:8px}
+  html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  .cp-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:10px;gap:8px}
   #rotateMsg{display:none;position:fixed;inset:0;z-index:9999;background:var(--bg);color:var(--text);align-items:center;justify-content:center;text-align:center;font-size:16px;font-weight:700;padding:24px}
   @media (orientation:landscape) and (max-height:520px){#rotateMsg{display:flex}body>*:not(#rotateMsg){visibility:hidden}}
   .cp-key{display:flex;align-items:center;gap:8px}
-  .cp-key button{width:34px;height:30px;border-radius:9px;background:var(--surface2);color:var(--text);font-size:18px;font-weight:700}
-  .cp-key span{min-width:48px;text-align:center;font-size:13px;font-weight:750}
-  .cp-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
-  .cp-grid button{aspect-ratio:1;border-radius:10px;background:var(--surface2);border:1px solid var(--line);color:var(--text);font-size:13px;font-weight:750;touch-action:manipulation}
+  .cp-key button{width:32px;height:30px;border-radius:9px;background:var(--surface2);color:var(--text);font-size:18px;font-weight:700}
+  .cp-key span{min-width:44px;text-align:center;font-size:12px;font-weight:750;white-space:nowrap}
+  .cp-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;width:100%;max-width:420px}
+  .cp-grid button{min-width:0;width:100%;max-height:64px;aspect-ratio:1;border-radius:10px;background:var(--surface2);border:1px solid var(--line);color:var(--text);font-size:13px;font-weight:750;touch-action:manipulation}
   .cp-grid button.min{background:var(--accent-soft);color:var(--accent)}
   .cp-grid button.down{transform:scale(.94);border-color:var(--accent)}
   .cp-items{position:relative;display:flex;flex-direction:column;gap:7px}
@@ -301,10 +299,9 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v8.4</span>
+        <span class="version">v8.6</span>
         <h1>Band Book</h1>
       </div>
-      <button class="icon-btn" id="testBtn" aria-label="Test mode" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2.2h12.4a1.5 1.5 0 0 0 1.3-2.2L14 9V3M7.5 15h9"/></svg></button>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
       <button class="icon-btn" id="menuBtn" aria-label="Menu">⋯</button>
     </div></div>
@@ -495,6 +492,7 @@
           <div class="insert-body">
             <div class="cp-head">
               <div class="cp-key"><button type="button" id="cpDown" aria-label="Key down">−</button><span id="cpKey">C</span><button type="button" id="cpUp" aria-label="Key up">+</button></div>
+              <div class="cp-key"><button type="button" id="cpOctDown" aria-label="Octave down">−</button><span class="oct-label">Octave 4</span><button type="button" id="cpOctUp" aria-label="Octave up">+</button></div>
               <div class="cp-key"><button type="button" id="cpVolDown" aria-label="Volume down">−</button><span class="vol-label">Vol 6</span><button type="button" id="cpVolUp" aria-label="Volume up">+</button></div>
             </div>
             <div class="cp-grid" id="cpGrid"></div>
@@ -539,21 +537,11 @@
 const STORE_KEY = 'bandbook.songs.v1';
 const seed = [{
   id: 'sample-1',
-  title: 'Amazing Grace',
-  artist: 'Traditional',
-  key: 'G',
-  tempo: '72',
-  content: `[Verse 1]
-[G]Amazing grace, how [C]sweet the sound
-That [G]saved a [D]wretch like me
-[G]I once was lost, but [C]now am found
-Was [G]blind but [D]now I [G]see
-
-[Verse 2]
-[G]'Twas grace that taught my [C]heart to fear
-And [G]grace my [D]fears relieved
-How [G]precious did that [C]grace appear
-The [G]hour I [D]first be[G]lieved`
+  title: '烏合之眾',
+  artist: 'KOLOR',
+  key: 'C',
+  tempo: '68',
+  content: "[Intro]\n6 7 1 2 \n6 7 1 2\n[C]  [Fm]  [C]  [Fm]\nSolo\n[Note: Bass+ rhythms 先]\n\n[Verse 1]\n[C]身彷彿沾滿毒氣\n[Fm]要怪我會怪誕生於泥地\n[C]低級粗魯俗氣\n[Fm]錯我會錯到歇斯底里\n[Em]被遺[Am]棄\n像瑟[Dm]縮暗角裏 可惡[G]到死\n被奚[Em]落 如[Am]一貫鼠輩太[D]卑微\n形象[G]顛三倒四\n[Verse 2]\n[Note: Arpeggios 入，fill in]\n[C]不多講警世道理\n[Fm]要訕笑快笑 我聽之無味\n[C]只知夠運氣\n[Fm]與你碰上已有種福氣\n[Em]未離[Am]棄\n在污[Dm]水裏探秘擁抱[G]到死\n自豪[Em]地嫌[Am]清潔優雅 太[D]抽離\n何處[G]也是樂園 別對比\n[Chorus]\n寧願[C]跟數萬個烏合之眾困於[Em]死衚衕\n同乾[Dm]杯與大笑感覺苦澀與[G]空洞\n如若[Bb7-5]妄想到[E]最後 [Am]無[G]疾而[Gb]終\n仍至[Dm]少有你陪着聽[G]風\n[Solo]\n[C]  [Fm]  [C]  [Fm]\n[Note: 高8度]\n[Verse 3]\n[C]當一天將隕落了\n[Fm]我化作瓦碎 也應該炫耀\n[C]多麼有運氣\n[Fm]與你快慰過至關緊要\n[Em]立存[Am]照\n在谷[Dm]底裏與我掙扎[G]叫囂\n自由[Em]地嫌[Am]非富則貴 太[D]高調\n時間[G]放下別提 別對錶\n[Chorus]\n寧願[C]跟數萬個烏合[Em]之眾困於死衚衕\n同乾[Dm]杯與大笑感覺苦澀與[G]空洞\n如若[Bb7-5]妄想到[E]最後 [Am]無[G]疾而[Gb]終\n仍至[Dm]少有你 陪着聽[G]風\n[Chorus]\n何必[C]跟數十個高檔[Em]觀眾去當可憐蟲\n誰講[Dm]不夠大器偏有一剎那[G]感動\n如垃[Bb7-5]圾可以[E]結伴[Am]才[G]別成[Gb]功\n何況[Dm]可替你承受各[G]種刺痛\n\n[Solo]\n[C]  [Em]  [Dm]  [G]\n[Bb7-5]  [E]  [Am  G]  [Gb]\n[Dm]  [G]  [C]\n\n[Bridge]\n埋沒[C]在現實 或輕[Dm]於鴻毛\n於我[Em]心卻佔有[Am]千億噸重\n叫[Dm]寂寥盡掃 飄[Em]蕩在冷風\n有裂[F]縫亦有星[G]空\n\n[Final Chorus]\n能找到數萬個烏合之眾 這麼千[Em]載難逢\n同乾[Dm]杯與大笑 講過幾句要[G]保重\n如若[Bb7-5]美好到[E]最後 [Am]無[G]疾而[Gb]終\n仍至[Dm]少有你陪伴到[G]底 告別和目送\n\n[Outro]\n[C]  [Fm]  [C]  [Fm]\n[Note: 低8, 高8]"
 }];
 
 let songs = load();
@@ -2167,19 +2155,7 @@ if (localStorage.getItem('bandbook.adjustcollapsed') === '1') setAdjustCollapsed
     if (dx > 70 && dy < 60 && viewer.classList.contains('active') && !(document.activeElement && document.activeElement.classList.contains('qe-input'))) show('library');
   }, { passive: true });
 })();
-let testOn = localStorage.getItem('bandbook.testmode') === '1';
-function syncTest(){
-  document.body.classList.toggle('test-on', testOn);
-  $('#testBtn').classList.toggle('on', testOn);
-  $('#testBtn').setAttribute('aria-pressed', testOn ? 'true' : 'false');
-}
-$('#testBtn').onclick = () => {
-  testOn = !testOn;
-  try { localStorage.setItem('bandbook.testmode', testOn ? '1' : '0'); } catch(e){}
-  syncTest();
-  toast(testOn ? 'Test mode on: chord player in Step 3' : 'Test mode off');
-};
-syncTest();
+const testOn = true;
 try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait').catch(() => {}); } catch(e){}
 let cpRoot = 0;
 const CP_STEPS = [0,2,4,5,7,9];
@@ -2227,7 +2203,15 @@ if (localStorage.getItem('bandbook.cpcollapsed') === '1') setCpCollapsed(true);
   b.addEventListener('pointerdown', e => { e.preventDefault(); go(); });
   b.addEventListener('click', e => { if (e.detail === 0 && !window.__synth) go(); });
 });
-setTimeout(updateVolume, 0);
+[['#cpOctDown', -1], ['#cpOctUp', 1]].forEach(([sel, d]) => {
+  const b = $(sel); let last = 0;
+  const go = () => { const n = Date.now(); if (n - last < 250) return; last = n; const v = pianoOctave + d; if (v >= 1 && v <= 7){ pianoOctave = v; updateOctave(); } };
+  b.addEventListener('pointerdown', e => { e.preventDefault(); go(); });
+  b.addEventListener('click', e => { if (e.detail === 0 && !window.__synth) go(); });
+});
+window.addEventListener('orientationchange', () => setTimeout(cpRender, 300));
+window.addEventListener('resize', () => { clearTimeout(window.__cpT); window.__cpT = setTimeout(cpRender, 200); });
+setTimeout(() => { updateVolume(); updateOctave(); }, 0);
 $('#cpDown').onclick = () => { cpRoot = (cpRoot + 11) % 12; cpRender(); };
 $('#cpUp').onclick = () => { cpRoot = (cpRoot + 1) % 12; cpRender(); };
 (function(){
