@@ -293,6 +293,8 @@
   .inst-lyric{flex:1;min-width:0;font-size:14px;line-height:1.4;color:var(--muted);padding:4px 2px}
   .inst-item.dragging{position:relative;z-index:5;background:var(--surface);border-radius:10px;box-shadow:var(--shadow)}
   .drop-line{position:absolute;left:0;right:0;height:3px;border-radius:2px;background:var(--accent);pointer-events:none}
+  .ver-select{appearance:none;-webkit-appearance:none;border:1px solid var(--line);background:var(--surface2);color:var(--accent);font:inherit;font-size:13px;font-weight:750;padding:3px 24px 3px 10px;border-radius:999px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 13px) 55%,calc(100% - 9px) 55%;background-size:4px 4px,4px 4px;background-repeat:no-repeat}
+  .ver-badge{font-size:11px;font-weight:750;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 7px;margin-left:6px;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -302,7 +304,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v9.5</span>
+        <span class="version">v9.6</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -358,6 +360,8 @@
           <span id="viewerKey"></span>
           <span class="dot" id="tempoDot"></span>
           <span id="viewerTempo"></span>
+          <span class="dot hidden" id="verDot"></span>
+          <select id="verSelect" class="ver-select hidden" aria-label="Version"></select>
         </div>
         </div>
         <div class="font-pill">
@@ -609,7 +613,7 @@ function renderLibrary(){
       <div class="song-top">
         <span class="sel-dot">${selected.has(s.id) ? '✓' : ''}</span>
         <div style="flex:1;min-width:0">
-          <h3 class="song-title">${esc(s.title)}${s.favorite ? '<span class="fav-star">★</span>' : ''}</h3>
+          <h3 class="song-title">${esc(s.title)}${s.favorite ? '<span class="fav-star">★</span>' : ''}${s.versions && s.versions.length ? `<span class="ver-badge">${s.versions.length + 1} vers</span>` : ''}</h3>
           ${s.artist ? `<div class="song-artist">${esc(s.artist)}</div>` : ''}
         </div>
         ${s.key ? `<span class="key-badge">${esc(s.key)}</span>` : ''}
@@ -660,25 +664,31 @@ function toggleSelected(id){
   renderLibrary();
 }
 
-function currentSong(){ return songs.find(s => s.id === currentId); }
+let curVer = 0;
+function baseSong(){ return songs.find(s => s.id === currentId); }
+function currentSong(){
+  const s = baseSong();
+  if (!s || !curVer || !s.versions || !s.versions[curVer - 1]) return s;
+  const v = s.versions[curVer - 1];
+  return {
+    get id(){ return s.id; }, get title(){ return s.title; }, get favorite(){ return s.favorite; },
+    get artist(){ return v.artist; }, set artist(x){ v.artist = x; },
+    get key(){ return v.key; }, set key(x){ v.key = x; },
+    get tempo(){ return v.tempo; }, set tempo(x){ v.tempo = x; },
+    get content(){ return v.content; }, set content(x){ v.content = x; }
+  };
+}
 
 const PREFS_KEY = 'bandbook.viewprefs.v1';
 let viewPrefs = {};
 try { viewPrefs = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') || {}; } catch(e){ viewPrefs = {}; }
 function saveViewPrefs(){
   if (!currentId) return;
-  viewPrefs[currentId] = {transpose, numberMode, hideLyrics, fontSize};
+  viewPrefs[currentId + (curVer ? '#' + curVer : '')] = {transpose, numberMode, hideLyrics, fontSize};
   try { localStorage.setItem(PREFS_KEY, JSON.stringify(viewPrefs)); } catch(e){}
 }
 
-function openSong(id){
-  if (typeof exitQuickEdit === 'function') exitQuickEdit();
-  currentId = id;
-  const pref = viewPrefs[id] || {};
-  transpose = Number.isFinite(pref.transpose) ? pref.transpose : 0;
-  numberMode = !!pref.numberMode;
-  hideLyrics = !!pref.hideLyrics;
-  if (Number.isFinite(pref.fontSize)) fontSize = pref.fontSize;
+function fillViewerHeader(){
   const s = currentSong();
   if (!s) return;
   $('#viewerTitle').textContent = s.title;
@@ -693,6 +703,36 @@ function openSong(id){
   $('#viewerTempo').textContent = s.tempo ? s.tempo + ' BPM' : '';
   $('#metaDot').style.display = keyList.length ? '' : 'none';
   $('#tempoDot').style.display = s.tempo ? '' : 'none';
+  const base = baseSong();
+  const n = base && base.versions ? base.versions.length + 1 : 1;
+  const sel = $('#verSelect');
+  sel.classList.toggle('hidden', n < 2);
+  $('#verDot').classList.toggle('hidden', n < 2);
+  sel.innerHTML = Array.from({length: n}, (_, i) => `<option value="${i}">Ver.${i + 1}</option>`).join('');
+  sel.value = String(curVer);
+}
+$('#verSelect').addEventListener('change', e => {
+  if (typeof exitQuickEdit === 'function') exitQuickEdit();
+  saveViewPrefs();
+  curVer = Number(e.target.value) || 0;
+  const pref = viewPrefs[currentId + (curVer ? '#' + curVer : '')] || {};
+  transpose = Number.isFinite(pref.transpose) ? pref.transpose : 0;
+  fillViewerHeader();
+  renderLyrics();
+  window.scrollTo(0, 0);
+});
+function openSong(id, ver){
+  if (typeof exitQuickEdit === 'function') exitQuickEdit();
+  currentId = id;
+  const base = baseSong();
+  curVer = (base && base.versions && ver > 0 && ver <= base.versions.length) ? ver : 0;
+  const pref = viewPrefs[id + (curVer ? '#' + curVer : '')] || {};
+  transpose = Number.isFinite(pref.transpose) ? pref.transpose : 0;
+  numberMode = !!pref.numberMode;
+  hideLyrics = !!pref.hideLyrics;
+  if (Number.isFinite(pref.fontSize)) fontSize = pref.fontSize;
+  if (!currentSong()) return;
+  fillViewerHeader();
   renderLyrics();
   show('viewer');
 }
@@ -1038,6 +1078,7 @@ function openEditor(isNew, opts){
   opts = opts || {};
   const song = isNew ? null : currentSong();
   currentId = isNew ? null : currentId;
+  if (isNew) curVer = 0;
   const parsed = parseStoredContent(song ? (song.content || '') : '');
   const probe = restructureRows(parsed);
   const useRows = testOn || probe.mixed;
@@ -1179,7 +1220,7 @@ function goStep(n, opts){
   $('#wizardSaveBtn').classList.toggle('hidden', n !== 3);
   $('#wizardNextBtn').classList.toggle('hidden', n === 3);
   draftStep = n;
-  $('#editorBarTitle').textContent = (draft.id ? 'Edit song' : 'New song') + ' · ' + n + ' of 3';
+  $('#editorBarTitle').textContent = (draft.id ? 'Edit song' + (curVer ? ' (Ver.' + (curVer + 1) + ')' : '') : 'New song') + ' · ' + n + ' of 3';
   window.scrollTo(0,0);
   if (restore !== null) requestAnimationFrame(() => restoreLine(n, restore));
   if (n === 3 && !opts.noFocus){
@@ -1944,9 +1985,13 @@ function saveDraftData(){
     content: buildChordPro()
   };
   if (currentId){
-    const song = currentSong();
+    const song = baseSong();
     if (song){
-      Object.assign(song, data);
+      if (curVer && song.versions && song.versions[curVer - 1]){
+        const v = song.versions[curVer - 1];
+        v.artist = data.artist; v.key = data.key; v.tempo = data.tempo; v.content = data.content;
+        song.title = data.title;
+      } else Object.assign(song, data);
       songs.splice(songs.indexOf(song), 1);
       songs.unshift(song);
     }
@@ -1983,7 +2028,7 @@ function scrollViewerToLine(li){
 function saveWizard(){
   const line = $('#step3').classList.contains('active') ? editorTopLine() : null;
   if (saveDraftData()){
-    openSong(currentId);
+    openSong(currentId, curVer);
     if (line !== null){ scrollViewerToLine(line); requestAnimationFrame(() => scrollViewerToLine(line)); }
   }
 }
@@ -2046,13 +2091,13 @@ function importSongs(file){
     try {
       const data = JSON.parse(reader.result);
       if (!Array.isArray(data)) throw new Error();
-      const incoming = data.filter(s => s && s.title).map(s => ({id:s.id || uid(), title:s.title, artist:s.artist || '', key:s.key || '', tempo:s.tempo || '', content:s.content || '', favorite:!!s.favorite}));
+      const incoming = data.filter(s => s && s.title).map(s => ({id:s.id || uid(), title:s.title, artist:s.artist || '', key:s.key || '', tempo:s.tempo || '', content:s.content || '', favorite:!!s.favorite, ...(Array.isArray(s.versions) && s.versions.length ? {versions: s.versions.map(v => ({artist:v.artist || '', key:v.key || '', tempo:v.tempo || '', content:v.content || ''}))} : {})}));
       if (!confirm('Import ' + incoming.length + ' songs? Your existing songs will be kept.')) return;
       let added = 0, skipped = 0;
       incoming.forEach(s => {
         const same = songs.find(x => x.id === s.id);
         if (same){
-          if (same.title === s.title && same.artist === s.artist && same.key === s.key && same.tempo === s.tempo && same.content === s.content){ skipped++; return; }
+          if (same.title === s.title && same.artist === s.artist && same.key === s.key && same.tempo === s.tempo && same.content === s.content && JSON.stringify(same.versions || []) === JSON.stringify(s.versions || [])){ skipped++; return; }
           s.id = uid();
           s.title = s.title + ' (imported)';
         }
@@ -2541,7 +2586,7 @@ $('#fastFill').onclick = () => {
 $('#deleteBtn').onclick = () => {
   const s = currentSong();
   if (!s) return;
-  if (confirm('Delete "' + s.title + '"?')){
+  if (confirm('Delete "' + s.title + '"' + (baseSong() && baseSong().versions && baseSong().versions.length ? ' and all its versions' : '') + '?')){
     songs = songs.filter(x => x.id !== s.id);
     save(); renderLibrary(); show('library'); toast('Song deleted');
   }
