@@ -251,7 +251,7 @@
   .adj-grid button:active{background:var(--accent-soft);border-color:var(--accent)}
   .chord-row{display:flex;gap:3px;align-items:flex-end}
   .chord-input.adj-target{box-shadow:0 0 0 2px var(--accent)}
-  .chord-line.inst{display:grid;grid-template-columns:repeat(4,12.5%);row-gap:8px}
+  .chord-line.inst{display:grid;grid-template-columns:repeat(4,minmax(12.5%,max-content));column-gap:10px;row-gap:8px}
   .chord-line.inst .chord-token{width:auto;min-width:0}
   .inst-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
   .inst-row .chord-input{width:100%;min-width:0}
@@ -295,7 +295,12 @@
   .drop-line{position:absolute;left:0;right:0;height:3px;border-radius:2px;background:var(--accent);pointer-events:none}
   .ver-select{appearance:none;-webkit-appearance:none;border:1px solid var(--line);background:var(--surface2);color:var(--accent);font:inherit;font-size:13px;font-weight:750;padding:3px 24px 3px 10px;border-radius:999px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 13px) 55%,calc(100% - 9px) 55%;background-size:4px 4px,4px 4px;background-repeat:no-repeat}
   .ver-badge{font-size:11px;font-weight:750;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 7px;margin-left:6px;white-space:nowrap}
-  .chord.bar{border-left:2px solid var(--muted);padding-left:5px}
+  .chord.bar,.chord.end{position:relative}
+  .chord.bar{padding-left:7px}
+  .chord.end{padding-right:8px}
+  .chord.end::after{content:'';position:absolute;right:0;top:50%;width:2px;height:.8em;transform:translateY(-50%);background:var(--muted);border-radius:1px}
+  .chord-line.inst .chord{align-self:flex-start}
+  .chord.bar::before{content:'';position:absolute;left:0;top:50%;width:2px;height:.8em;transform:translateY(-50%);background:var(--muted);border-radius:1px}
   .bar-panel{margin:12px 0 4px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--surface2)}
   .bar-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
   .bar-lbl{font-size:12px;font-weight:750;color:var(--muted)}
@@ -315,7 +320,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v9.7</span>
+        <span class="version">v9.9</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -901,7 +906,7 @@ function renderLyrics(){
     }
     if (last < line.length) parts.push({chord:'', text:line.slice(last)});
     if (hideLyrics){
-      const toks = parts.filter(p => p.chord && p.chord !== '-').map(p => `<span class="chord-token"><span class="chord${isBarStart(li, p.ci) ? ' bar' : ''}" data-qli="${li}" data-qci="${p.ci}">${esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span></span>`);
+      const toks = parts.filter(p => p.chord && p.chord !== '-').map(p => `<span class="chord-token"><span class="chord${barCls(li, p.ci, qci)}" data-qli="${li}" data-qci="${p.ci}">${esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span></span>`);
       if (!toks.length) return;
       if (pendingLi === null) pendingLi = li;
       pending.push(...toks);
@@ -909,11 +914,11 @@ function renderLyrics(){
       return;
     }
     if (parts.some(p => p.chord) && parts.every(p => !p.text.trim())){
-      const cells = parts.filter(p => p.chord).map(p => `<span class="chord-token"><span class="chord has${isBarStart(li, p.ci) ? ' bar' : ''}" data-qli="${li}" data-qci="${p.ci}">${p.chord === '-' ? '&nbsp;' : esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span></span>`).join('');
+      const cells = parts.filter(p => p.chord).map(p => `<span class="chord-token"><span class="chord has${barCls(li, p.ci, qci)}" data-qli="${li}" data-qci="${p.ci}">${p.chord === '-' ? '&nbsp;' : esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span></span>`).join('');
       out.push(`<div class="chord-line inst">${cells}</div>`);
       return;
     }
-    const html = parts.map(p => `<span class="chord-token">${p.chord ? `<span class="chord has${isBarStart(li, p.ci) ? ' bar' : ''}" data-qli="${li}" data-qci="${p.ci}">${p.chord === '-' ? '&nbsp;' : esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span>` : '<span class="chord">&nbsp;</span>'}<span class="lyric">${esc(p.text)}</span></span>`).join('');
+    const html = parts.map(p => `<span class="chord-token">${p.chord ? `<span class="chord has${barCls(li, p.ci, qci)}" data-qli="${li}" data-qci="${p.ci}">${p.chord === '-' ? '&nbsp;' : esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span>` : '<span class="chord">&nbsp;</span>'}<span class="lyric">${esc(p.text)}</span></span>`).join('');
     out.push(`<div class="chord-line">${html}</div>`);
   };
   content.split('\n').forEach((line, li) => {
@@ -2462,6 +2467,11 @@ function isBarStart(li, ci){
   const k = li + ':' + ci;
   if (b.set && Object.prototype.hasOwnProperty.call(b.set, k)) return b.set[k] === 1;
   return ci % b.n === 0;
+}
+function barCls(li, ci, n){
+  const s = currentSong(), b = s && s.bars;
+  if (!b || !b.n) return '';
+  return (isBarStart(li, ci) ? ' bar' : '') + (ci === n - 1 ? ' end' : '');
 }
 let barMode = false;
 function syncBarSeg(){
