@@ -302,7 +302,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v9.4</span>
+        <span class="version">v9.5</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -868,6 +868,63 @@ function renderLyrics(){
 
 let draft = null;
 let draftStep = 1;
+let noCenterOnce = false;
+let taMirror = null;
+function editorBarBottom(){
+  const b = document.querySelector('#screen-editor .topbar');
+  return b ? b.getBoundingClientRect().bottom : 56;
+}
+function taLineOffsets(ta){
+  if (!taMirror){
+    taMirror = document.createElement('div');
+    taMirror.style.cssText = 'position:absolute;visibility:hidden;left:-9999px;top:0;white-space:pre-wrap;overflow-wrap:break-word;word-wrap:break-word;border:0;box-sizing:border-box;';
+    document.body.appendChild(taMirror);
+  }
+  const cs = getComputedStyle(ta);
+  ['fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','paddingTop','paddingBottom','paddingLeft','paddingRight','tabSize'].forEach(p => { taMirror.style[p] = cs[p]; });
+  taMirror.style.width = ta.clientWidth + 'px';
+  taMirror.innerHTML = ta.value.split('\n').map(l => '<div>' + (l ? esc(l) : '&#8203;') + '</div>').join('');
+  return [...taMirror.children].map(c => c.offsetTop);
+}
+function captureLine(step){
+  try {
+    const bar = editorBarBottom();
+    if (step === 1){
+      const ta = $('#fLyrics'), offs = taLineOffsets(ta), r = ta.getBoundingClientRect();
+      const y = ta.scrollTop + Math.max(0, bar - r.top);
+      let line = 0;
+      offs.forEach((o, i) => { if (o <= y + 2) line = i; });
+      return line;
+    }
+    if (step === 2){
+      const el = [...document.querySelectorAll('#placementLyrics [data-li]')].find(e => e.getBoundingClientRect().bottom > bar + 2);
+      return el ? Number(el.dataset.li) : 0;
+    }
+    if (step === 3) return editorTopLine();
+  } catch(e){}
+  return 0;
+}
+function restoreLine(step, line){
+  try {
+    const bar = editorBarBottom();
+    if (step === 1){
+      const ta = $('#fLyrics'), offs = taLineOffsets(ta);
+      const o = offs[Math.min(line, offs.length - 1)] || 0;
+      if (ta.scrollHeight > ta.clientHeight + 2){
+        ta.scrollTop = o;
+        window.scrollTo(0, window.scrollY + ta.getBoundingClientRect().top - bar - 8);
+      } else {
+        window.scrollTo(0, window.scrollY + ta.getBoundingClientRect().top + o - bar - 8);
+      }
+    } else if (step === 2){
+      const els = [...document.querySelectorAll('#placementLyrics [data-li]')];
+      const el = els.find(e => Number(e.dataset.li) >= line) || els[els.length - 1];
+      if (el) window.scrollTo(0, window.scrollY + el.getBoundingClientRect().top - bar - 6);
+    } else if (step === 3){
+      scrollEditorToLine(line);
+    }
+  } catch(e){}
+}
 const CHORD_NAME_RE = /^(?:\?+|-|\(?[A-G][#b]?(?:maj|min|dim|aug|sus|add|m|M|[0-9]|[#b+\-°ø()?])*(\/[A-G][#b]?)?\)?)$/;
 function isChordName(c){
   const parts = String(c).trim().split(/\s+/);
@@ -1012,6 +1069,7 @@ function openEditor(isNew, opts){
   $('#fTempo').value = draft.tempo;
   $('#fLyrics').value = draft.lyrics;
   $('#deleteBtn').classList.toggle('hidden', isNew);
+  draftStep = 0;
   show('editor');
   goStep(1);
   if (opts.step3){ goStep(3, {noFocus:true, line: opts.line}); return; }
@@ -1086,6 +1144,11 @@ function remapDraftByDiff(oldText, newText){
 
 function goStep(n, opts){
   opts = opts || {};
+  let restore = null;
+  if (opts.line === undefined && draftStep >= 1 && draftStep <= 3 && draftStep !== n && $('#screen-editor').classList.contains('active')){
+    const l = captureLine(draftStep);
+    if (l > 0) restore = l;
+  }
   if (n === 1){
     $('#fTitle').value = draft.title;
     $('#fArtist').value = draft.artist;
@@ -1118,10 +1181,12 @@ function goStep(n, opts){
   draftStep = n;
   $('#editorBarTitle').textContent = (draft.id ? 'Edit song' : 'New song') + ' · ' + n + ' of 3';
   window.scrollTo(0,0);
+  if (restore !== null) requestAnimationFrame(() => restoreLine(n, restore));
   if (n === 3 && !opts.noFocus){
     setTimeout(() => {
-      const first = document.querySelector('.chord-input');
-      if (first){ first.focus(); first.select(); }
+      const box = $('#entryLyrics'), br = box.getBoundingClientRect();
+      const first = [...box.querySelectorAll('.chord-input')].find(e => e.getBoundingClientRect().top >= br.top - 1) || document.querySelector('.chord-input');
+      if (first){ noCenterOnce = true; first.focus({preventScroll:true}); first.select(); }
     }, 220);
   }
 }
@@ -1135,12 +1200,12 @@ function renderPlacement(){
   const box = $('#placementLyrics');
   const lines = draft.lyrics.split('\n');
   box.innerHTML = lines.map((line, li) => {
-    if (!line.trim()) return '<div style="height:11px"></div>';
-    if (noteLineValue(line) !== null) return `<div class="section-note"><span class="note-tag">NOTE</span><span>${esc(noteLineValue(line))}</span></div>`;
-    if (keyLineValue(line)) return `<div class="key-change">↑ Key change: ${esc(keyLineValue(line))}</div>`;
-    if (lineIsSection(line)) return `<div class="section-label placement">${esc(line.trim().slice(1,-1))}</div>`;
+    if (!line.trim()) return `<div data-li="${li}" style="height:11px"></div>`;
+    if (noteLineValue(line) !== null) return `<div class="section-note" data-li="${li}"><span class="note-tag">NOTE</span><span>${esc(noteLineValue(line))}</span></div>`;
+    if (keyLineValue(line)) return `<div class="key-change" data-li="${li}">↑ Key change: ${esc(keyLineValue(line))}</div>`;
+    if (lineIsSection(line)) return `<div class="section-label placement" data-li="${li}">${esc(line.trim().slice(1,-1))}</div>`;
     const tokens = tokensForLine(line);
-    return `<div class="placement-line">` + tokens.map((tok, ti) => {
+    return `<div class="placement-line" data-li="${li}">` + tokens.map((tok, ti) => {
       if (tok.space) return '&nbsp;'.repeat(tok.text.length);
       const key = 'l' + li + 't' + ti;
       const marked = Object.prototype.hasOwnProperty.call(draft.marks, key);
@@ -2038,7 +2103,7 @@ function centerActive(){
   const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
   box.scrollTop += (r.top + r.height / 2) - (b.top + b.height / 2);
 }
-$('#entryLyrics').addEventListener('focusin', () => { centerActive(); setTimeout(centerActive, 120); setTimeout(centerActive, 350); });
+$('#entryLyrics').addEventListener('focusin', () => { if (noCenterOnce){ noCenterOnce = false; return; } centerActive(); setTimeout(centerActive, 120); setTimeout(centerActive, 350); });
 if (window.visualViewport) visualViewport.addEventListener('resize', centerActive);
 let adjUndo = [];
 let lastFocus = null;
