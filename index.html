@@ -302,7 +302,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v9.2</span>
+        <span class="version">v9.4</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -430,6 +430,7 @@
             <button type="button" data-lyric-section="Chorus">+ Chorus</button>
             <button type="button" data-lyric-section="Bridge">+ Bridge</button>
             <button type="button" data-lyric-section="Solo">+ Solo</button>
+            <button type="button" data-lyric-section="Break">+ Break</button>
             <button type="button" data-lyric-section="Outro">+ Outro</button>
             <button type="button" data-lyric-key="1">+ Key change</button>
           </div>
@@ -702,6 +703,7 @@ const NOTE_INDEX = {C:0,'C#':1,Db:1,D:2,'D#':3,Eb:3,E:4,F:5,'F#':6,Gb:6,G:7,'G#'
 
 function transposeChord(chord, semis){
   if (!semis) return chord;
+  if (/^\(/.test(chord)){ const [a, b, c] = unwrapParen(chord); return a + transposeChord(b, semis) + c; }
   if (/\s/.test(chord.trim()) && !/^Key:/i.test(chord)) return mapChordParts(chord, p => transposeChord(p, semis));
   return chord.replace(/^([A-G])([#b]?)/, (m, root, accidental) => {
     const idx = NOTE_INDEX[root + accidental];
@@ -744,6 +746,7 @@ let hideLyrics = false;
 const INTERVAL_NAMES = ['1','b2','2','b3','3','4','b5','5','b6','6','b7','#7'];
 const DEFAULT_MINOR = {2:1, 3:1, 6:1};
 function chordToNumber(chord, keyRoot){
+  if (/^\(/.test(String(chord).trim())){ const [a, b, c] = unwrapParen(String(chord).trim()); return a + chordToNumber(b, keyRoot) + c; }
   if (/\s/.test(String(chord).trim())) return mapChordParts(chord, p => chordToNumber(p, keyRoot));
   const m = chord.match(/^([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?$/);
   if (!m || NOTE_INDEX[m[1]] === undefined || NOTE_INDEX[keyRoot] === undefined) return chord;
@@ -865,10 +868,15 @@ function renderLyrics(){
 
 let draft = null;
 let draftStep = 1;
-const CHORD_NAME_RE = /^(?:\?+|-|[A-G][#b]?(?:maj|min|dim|aug|sus|add|m|M|[0-9]|[#b+\-°ø()?])*(\/[A-G][#b]?)?)$/;
+const CHORD_NAME_RE = /^(?:\?+|-|\(?[A-G][#b]?(?:maj|min|dim|aug|sus|add|m|M|[0-9]|[#b+\-°ø()?])*(\/[A-G][#b]?)?\)?)$/;
 function isChordName(c){
   const parts = String(c).trim().split(/\s+/);
   return parts.length > 0 && parts.every(p => CHORD_NAME_RE.test(p));
+}
+function unwrapParen(chord){
+  const s = String(chord);
+  const m = s.match(/^(\(+)(.*?)(\)*)$/);
+  return m ? [m[1], m[2], m[3]] : ['', s, ''];
 }
 function mapChordParts(chord, fn){
   return String(chord).split(/(\s+)/).map(p => (!p || /^\s+$/.test(p)) ? p : fn(p)).join('');
@@ -1195,6 +1203,7 @@ function convertNumberChord(value, li){
   return parts.map(p => convertSingleChord(p, li)).join('  ');
 }
 function convertSingleChord(value, li){
+  if (/^\(/.test(String(value).trim())){ const [a, b, c] = unwrapParen(String(value).trim()); return a + convertSingleChord(b, li) + c; }
   const keyStr = keyAt(li);
   const text = String(value).trim();
   const m = text.match(/^([1-7])(.*)$/);
@@ -1213,6 +1222,7 @@ function convertSingleChord(value, li){
 
 function transposeChordFull(chord, semis, flats){
   if (!semis) return chord;
+  if (/^\(/.test(String(chord).trim())){ const [a, b, c] = unwrapParen(String(chord).trim()); return a + transposeChordFull(b, semis, flats) + c; }
   if (/\s/.test(String(chord).trim())) return mapChordParts(chord, p => transposeChordFull(p, semis, flats));
   const m = String(chord).match(/^([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?$/);
   if (!m || NOTE_INDEX[m[1]] === undefined) return chord;
@@ -2190,11 +2200,12 @@ function cpRender(){
       const b = document.createElement('button');
       b.type = 'button';
       b.className = minor ? 'min' : '';
-      b.textContent = nm + (minor ? (cp7 ? 'm7' : 'm') : (cp7 ? 'maj7' : ''));
+      const dom = cp7 && !minor && st === 7;
+      b.textContent = nm + (minor ? (cp7 ? 'm7' : 'm') : (cp7 ? (dom ? '7' : 'maj7') : ''));
       b.addEventListener('pointerdown', e => {
         e.preventDefault();
         b.classList.add('down');
-        (cp7 ? (minor ? [0, 3, 7, 10] : [0, 4, 7, 11]) : [0, minor ? 3 : 4, 7]).forEach(iv => playNote(r + iv));
+        (cp7 ? (minor ? [0, 3, 7, 10] : (dom ? [0, 4, 7, 10] : [0, 4, 7, 11])) : [0, minor ? 3 : 4, 7]).forEach(iv => playNote(r + iv));
       });
       ['pointerup','pointerleave','pointercancel'].forEach(ev => b.addEventListener(ev, () => b.classList.remove('down')));
       grid.appendChild(b);
