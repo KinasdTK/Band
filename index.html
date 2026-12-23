@@ -295,6 +295,17 @@
   .drop-line{position:absolute;left:0;right:0;height:3px;border-radius:2px;background:var(--accent);pointer-events:none}
   .ver-select{appearance:none;-webkit-appearance:none;border:1px solid var(--line);background:var(--surface2);color:var(--accent);font:inherit;font-size:13px;font-weight:750;padding:3px 24px 3px 10px;border-radius:999px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 13px) 55%,calc(100% - 9px) 55%;background-size:4px 4px,4px 4px;background-repeat:no-repeat}
   .ver-badge{font-size:11px;font-weight:750;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 7px;margin-left:6px;white-space:nowrap}
+  .chord.bar{border-left:2px solid var(--muted);padding-left:5px}
+  .bar-panel{margin:12px 0 4px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--surface2)}
+  .bar-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .bar-lbl{font-size:12px;font-weight:750;color:var(--muted)}
+  .bar-seg{display:flex;gap:5px}
+  .bar-seg button{min-width:36px;height:32px;padding:0 9px;border-radius:9px;background:var(--surface);border:1px solid var(--line);color:var(--text);font-size:13px;font-weight:750}
+  .bar-seg button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .bar-hint{margin-top:8px;font-size:12px;color:var(--muted);line-height:1.4}
+  .bar-on .chord[data-qli]{outline:1px dashed var(--accent);outline-offset:1px;border-radius:4px;cursor:pointer}
+  .bar-on #editBtn,.bar-on #qeBtn,.bar-on #lyricBtn,.bar-on [data-note-add],.bar-on [data-note-edit]{pointer-events:none;opacity:.35}
+  .bar-on #barBtn{color:var(--accent);background:var(--accent-soft)}
 </style>
 </head>
 <body>
@@ -304,7 +315,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v9.6</span>
+        <span class="version">v9.7</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -369,10 +380,17 @@
           <button id="fontUp" aria-label="Larger text">A+</button>
         </div>
       </div>
+      <div id="barPanel" class="bar-panel hidden">
+        <div class="bar-row"><span class="bar-lbl">Chords per bar</span>
+          <div class="bar-seg" id="barSeg"><button type="button" data-n="0">Off</button><button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button><button type="button" data-n="4">4</button></div>
+        </div>
+        <div class="bar-hint">Tap a chord to start a new bar there, or tap a bar line's chord again to remove it.</div>
+      </div>
       <div id="lyrics" class="lyrics"></div>
     </div>
     <div class="toolbar"><div class="toolbar-inner">
       <button class="tool" id="qeBtn"><span class="ico">✎</span>Quick edit</button>
+      <button class="tool" id="barBtn"><span class="ico">┃</span>Bars</button>
       <div class="transpose-pill">
         <button id="transDown" aria-label="Transpose down">−</button>
         <span class="val" id="transVal">0</span>
@@ -675,7 +693,8 @@ function currentSong(){
     get artist(){ return v.artist; }, set artist(x){ v.artist = x; },
     get key(){ return v.key; }, set key(x){ v.key = x; },
     get tempo(){ return v.tempo; }, set tempo(x){ v.tempo = x; },
-    get content(){ return v.content; }, set content(x){ v.content = x; }
+    get content(){ return v.content; }, set content(x){ v.content = x; },
+    get bars(){ return v.bars; }, set bars(x){ v.bars = x; }
   };
 }
 
@@ -713,6 +732,7 @@ function fillViewerHeader(){
 }
 $('#verSelect').addEventListener('change', e => {
   if (typeof exitQuickEdit === 'function') exitQuickEdit();
+  if (typeof exitBarMode === 'function') exitBarMode();
   saveViewPrefs();
   curVer = Number(e.target.value) || 0;
   const pref = viewPrefs[currentId + (curVer ? '#' + curVer : '')] || {};
@@ -723,6 +743,7 @@ $('#verSelect').addEventListener('change', e => {
 });
 function openSong(id, ver){
   if (typeof exitQuickEdit === 'function') exitQuickEdit();
+  if (typeof exitBarMode === 'function') exitBarMode();
   currentId = id;
   const base = baseSong();
   curVer = (base && base.versions && ver > 0 && ver <= base.versions.length) ? ver : 0;
@@ -880,7 +901,7 @@ function renderLyrics(){
     }
     if (last < line.length) parts.push({chord:'', text:line.slice(last)});
     if (hideLyrics){
-      const toks = parts.filter(p => p.chord && p.chord !== '-').map(p => `<span class="chord-token"><span class="chord" data-qli="${li}" data-qci="${p.ci}">${esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span></span>`);
+      const toks = parts.filter(p => p.chord && p.chord !== '-').map(p => `<span class="chord-token"><span class="chord${isBarStart(li, p.ci) ? ' bar' : ''}" data-qli="${li}" data-qci="${p.ci}">${esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span></span>`);
       if (!toks.length) return;
       if (pendingLi === null) pendingLi = li;
       pending.push(...toks);
@@ -888,11 +909,11 @@ function renderLyrics(){
       return;
     }
     if (parts.some(p => p.chord) && parts.every(p => !p.text.trim())){
-      const cells = parts.filter(p => p.chord).map(p => `<span class="chord-token"><span class="chord has" data-qli="${li}" data-qci="${p.ci}">${p.chord === '-' ? '&nbsp;' : esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span></span>`).join('');
+      const cells = parts.filter(p => p.chord).map(p => `<span class="chord-token"><span class="chord has${isBarStart(li, p.ci) ? ' bar' : ''}" data-qli="${li}" data-qci="${p.ci}">${p.chord === '-' ? '&nbsp;' : esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span></span>`).join('');
       out.push(`<div class="chord-line inst">${cells}</div>`);
       return;
     }
-    const html = parts.map(p => `<span class="chord-token">${p.chord ? `<span class="chord has" data-qli="${li}" data-qci="${p.ci}">${p.chord === '-' ? '&nbsp;' : esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span>` : '<span class="chord">&nbsp;</span>'}<span class="lyric">${esc(p.text)}</span></span>`).join('');
+    const html = parts.map(p => `<span class="chord-token">${p.chord ? `<span class="chord has${isBarStart(li, p.ci) ? ' bar' : ''}" data-qli="${li}" data-qci="${p.ci}">${p.chord === '-' ? '&nbsp;' : esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span>` : '<span class="chord">&nbsp;</span>'}<span class="lyric">${esc(p.text)}</span></span>`).join('');
     out.push(`<div class="chord-line">${html}</div>`);
   };
   content.split('\n').forEach((line, li) => {
@@ -1974,6 +1995,23 @@ function buildChordPro(){
   return out.join('\n');
 }
 
+function remapBars(target, oldC, newC){
+  const b = target.bars;
+  if (!b || !b.set || !Object.keys(b.set).length || oldC === newC) return;
+  const ol = (oldC || '').split('\n'), nl = (newC || '').split('\n');
+  const {map, exact} = mapLinesByDiff(ol, nl);
+  const cnt = l => (l.match(/\[[^\]]+\]/g) || []).length;
+  const set = {};
+  Object.keys(b.set).forEach(k => {
+    const [li, ci] = k.split(':').map(Number);
+    if (!map.has(li)) return;
+    const nj = map.get(li);
+    if (!exact.has(li) && cnt(ol[li]) !== cnt(nl[nj])) return;
+    if (ci >= cnt(nl[nj])) return;
+    set[nj + ':' + ci] = b.set[k];
+  });
+  target.bars = {n: b.n, set};
+}
 function saveDraftData(){
   collectDetails();
   if (!draft.title){ toast('Please add a title'); goStep(1); $('#fTitle').focus(); return false; }
@@ -1989,9 +2027,11 @@ function saveDraftData(){
     if (song){
       if (curVer && song.versions && song.versions[curVer - 1]){
         const v = song.versions[curVer - 1];
+        const oldC = v.content;
         v.artist = data.artist; v.key = data.key; v.tempo = data.tempo; v.content = data.content;
         song.title = data.title;
-      } else Object.assign(song, data);
+        remapBars(v, oldC, data.content);
+      } else { const oldC = song.content; Object.assign(song, data); remapBars(song, oldC, data.content); }
       songs.splice(songs.indexOf(song), 1);
       songs.unshift(song);
     }
@@ -2085,19 +2125,22 @@ function exportSongs(){
   closeMenu();
   toast('Backup exported');
 }
+function cleanBars(o){
+  return o && o.bars && Number(o.bars.n) > 0 ? {bars: {n: Number(o.bars.n), set: (o.bars.set && typeof o.bars.set === 'object') ? o.bars.set : {}}} : {};
+}
 function importSongs(file){
   const reader = new FileReader();
   reader.onload = () => {
     try {
       const data = JSON.parse(reader.result);
       if (!Array.isArray(data)) throw new Error();
-      const incoming = data.filter(s => s && s.title).map(s => ({id:s.id || uid(), title:s.title, artist:s.artist || '', key:s.key || '', tempo:s.tempo || '', content:s.content || '', favorite:!!s.favorite, ...(Array.isArray(s.versions) && s.versions.length ? {versions: s.versions.map(v => ({artist:v.artist || '', key:v.key || '', tempo:v.tempo || '', content:v.content || ''}))} : {})}));
+      const incoming = data.filter(s => s && s.title).map(s => ({id:s.id || uid(), title:s.title, artist:s.artist || '', key:s.key || '', tempo:s.tempo || '', content:s.content || '', favorite:!!s.favorite, ...cleanBars(s), ...(Array.isArray(s.versions) && s.versions.length ? {versions: s.versions.map(v => ({artist:v.artist || '', key:v.key || '', tempo:v.tempo || '', content:v.content || '', ...cleanBars(v)}))} : {})}));
       if (!confirm('Import ' + incoming.length + ' songs? Your existing songs will be kept.')) return;
       let added = 0, skipped = 0;
       incoming.forEach(s => {
         const same = songs.find(x => x.id === s.id);
         if (same){
-          if (same.title === s.title && same.artist === s.artist && same.key === s.key && same.tempo === s.tempo && same.content === s.content && JSON.stringify(same.versions || []) === JSON.stringify(s.versions || [])){ skipped++; return; }
+          if (same.title === s.title && same.artist === s.artist && same.key === s.key && same.tempo === s.tempo && same.content === s.content && JSON.stringify(same.versions || []) === JSON.stringify(s.versions || []) && JSON.stringify(same.bars || null) === JSON.stringify(s.bars || null)){ skipped++; return; }
           s.id = uid();
           s.title = s.title + ' (imported)';
         }
@@ -2413,6 +2456,55 @@ function commitRowDrag(sec, from, to){
   lastFocus = null;
   adjRender(false);
 }
+function isBarStart(li, ci){
+  const s = currentSong(), b = s && s.bars;
+  if (!b || !b.n) return false;
+  const k = li + ':' + ci;
+  if (b.set && Object.prototype.hasOwnProperty.call(b.set, k)) return b.set[k] === 1;
+  return ci % b.n === 0;
+}
+let barMode = false;
+function syncBarSeg(){
+  const s = currentSong(), n = (s && s.bars && s.bars.n) || 0;
+  $$('#barSeg button').forEach(b => b.classList.toggle('on', Number(b.dataset.n) === n));
+}
+function exitBarMode(){
+  barMode = false;
+  $('#screen-viewer').classList.remove('bar-on');
+  $('#barPanel').classList.add('hidden');
+}
+$('#barBtn').onclick = () => {
+  if (barMode){ exitBarMode(); return; }
+  if (typeof exitQuickEdit === 'function') exitQuickEdit();
+  const s = currentSong();
+  if (!s) return;
+  if (!s.bars || !s.bars.n){ s.bars = {n: 2, set: (s.bars && s.bars.set) || {}}; save(); renderLyrics(); }
+  barMode = true;
+  $('#screen-viewer').classList.add('bar-on');
+  $('#barPanel').classList.remove('hidden');
+  syncBarSeg();
+};
+$$('#barSeg button').forEach(b => b.onclick = () => {
+  const s = currentSong();
+  if (!s) return;
+  s.bars = {n: Number(b.dataset.n), set: (s.bars && s.bars.set) || {}};
+  save(); syncBarSeg(); renderLyrics();
+});
+$('#lyrics').addEventListener('click', e => {
+  if (!barMode) return;
+  const el = e.target.closest('.chord[data-qli]');
+  if (!el) return;
+  const s = currentSong();
+  if (!s || !s.bars || !s.bars.n){ toast('Choose chords per bar first'); return; }
+  const li = Number(el.dataset.qli), ci = Number(el.dataset.qci);
+  if (ci === 0){ toast('A line always starts a new bar'); return; }
+  const cur = isBarStart(li, ci), dflt = ci % s.bars.n === 0;
+  const set = Object.assign({}, s.bars.set || {});
+  const key = li + ':' + ci;
+  if (!cur === dflt) delete set[key]; else set[key] = cur ? 0 : 1;
+  s.bars = {n: s.bars.n, set};
+  save(); renderLyrics();
+});
 let qeActive = false;
 function exitQuickEdit(){
   qeActive = false;
@@ -2475,6 +2567,7 @@ function writeQuickEdit(li, ci, val){
 }
 $('#qeBtn').onclick = () => {
   if (qeActive){ exitQuickEdit(); return; }
+  if (barMode) exitBarMode();
   if (transpose !== 0 || numberMode){
     toast('Reset transpose and turn off Numbers first');
     return;
