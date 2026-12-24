@@ -324,7 +324,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.7</span>
+        <span class="version">v10.9</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -569,14 +569,11 @@
   <h3>Cloud sync</h3>
   <p id="syncStatus">Not connected. Songs are saved on this device only.</p>
   <div id="syncForm">
-    <div class="field"><label class="label" for="syncCode">Sync code</label>
-      <input id="syncCode" class="input" placeholder="projectId|apiKey" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
     <div class="field"><label class="label" for="syncName">Your name</label>
       <input id="syncName" class="input" placeholder="e.g. Mla" autocomplete="off"></div>
   </div>
   <div class="sheet-actions">
     <button id="syncConnectBtn">Connect</button>
-    <button id="syncCopyBtn" class="hidden">Copy sync code for bandmates</button>
     <button id="syncOffBtn" class="hidden">Disconnect</button>
   </div>
 </div>
@@ -3178,7 +3175,6 @@ function syncStatus(state, info){
   const on = !!sync.cfg;
   $('#syncForm').classList.toggle('hidden', on);
   $('#syncConnectBtn').classList.toggle('hidden', on);
-  $('#syncCopyBtn').classList.toggle('hidden', !on);
   $('#syncOffBtn').classList.toggle('hidden', !on);
 }
 function refreshAfterRemote(ids){
@@ -3268,7 +3264,6 @@ function syncStop(keepCfg){
   sync.unsub = null; sync.db = null; sync.joined = false;
   if (!keepCfg){ sync.cfg = null; localStorage.removeItem(SYNC_CFG_KEY); }
 }
-function syncCodeOf(cfg){ return cfg.band === 'band' ? [cfg.project, cfg.apiKey].join('|') : [cfg.project, cfg.apiKey, cfg.band].join('|'); }
 function openSync(){
   closeMenu();
   $('#sheetBackdrop').classList.add('open');
@@ -3278,11 +3273,9 @@ function openSync(){
 }
 $('#syncMenuBtn').onclick = openSync;
 $('#syncConnectBtn').onclick = () => {
-  const parts = $('#syncCode').value.trim().split('|').map(x => x.trim());
-  if (parts.length < 2 || parts.length > 3 || parts.some(x => !x)){ toast('Sync code looks like projectId|apiKey'); return; }
-  const device = $('#syncName').value.trim() || 'Phone';
+  const device = $('#syncName').value.trim() || 'Member';
   localStorage.setItem('bandbook.sync.name', device);
-  const cfg = {project: parts[0], apiKey: parts[1], band: parts[2] || 'band', device, joined: false};
+  const cfg = Object.assign({device, joined: false}, DEFAULT_SYNC);
   localStorage.setItem(SYNC_CFG_KEY, JSON.stringify(cfg));
   localStorage.removeItem('bandbook.sync.off');
   syncStart(cfg);
@@ -3292,10 +3285,6 @@ $('#syncOffBtn').onclick = () => {
   syncStop(false);
   localStorage.setItem('bandbook.sync.off', '1');
   syncStatus('off');
-};
-$('#syncCopyBtn').onclick = async () => {
-  const code = syncCodeOf(sync.cfg);
-  try { await navigator.clipboard.writeText(code); toast('Sync code copied'); } catch(e){ prompt('Copy this sync code:', code); }
 };
 window.addEventListener('online', () => { if (sync.cfg && !sync.db) syncStart(sync.cfg); });
 (function(){
