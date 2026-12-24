@@ -328,7 +328,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.19</span>
+        <span class="version">v10.20</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -1289,7 +1289,7 @@ function goStep(n, opts){
   $$('.wizard-step').forEach(el => el.classList.remove('active'));
   const edScr = $('#screen-editor'), edTop = edScr.querySelector('.topbar');
   edScr.style.setProperty('--tb-h', (edTop ? edTop.offsetHeight : 56) + 'px');
-  edScr.classList.toggle('step-sticky', testMode && n <= 2);
+  edScr.classList.toggle('step-sticky', n <= 2);
   $('#step' + n).classList.add('active');
   $$('.step-pill').forEach(p => {
     const num = Number(p.dataset.pill);
@@ -2178,8 +2178,17 @@ function nextSection(){
 function stopScroll(){}
 
 let testMode = localStorage.getItem('bandbook.testmode') === '1';
-function syncTestBtn(){ const e = $('#testModeState'); if (e) e.textContent = testMode ? 'On' : 'Off'; }
-function openMenu(){ $('#menuBackdrop')?.classList.add('open'); $('#sheetBackdrop').classList.add('open'); $('#menuSheet').classList.add('open'); }
+function isKin(){
+  const n = (sync && sync.cfg && sync.cfg.device) || localStorage.getItem('bandbook.sync.name') || '';
+  return String(n).trim().toLowerCase() === 'kin';
+}
+function syncTestBtn(){
+  const b = $('#testModeBtn'), e = $('#testModeState'), ok = isKin();
+  if (b) b.classList.toggle('hidden', !ok);
+  if (!ok) testMode = false; else testMode = localStorage.getItem('bandbook.testmode') === '1';
+  if (e) e.textContent = testMode ? 'On' : 'Off';
+}
+function openMenu(){ syncTestBtn(); $('#menuBackdrop')?.classList.add('open'); $('#sheetBackdrop').classList.add('open'); $('#menuSheet').classList.add('open'); }
 function closeMenu(){ $('#sheetBackdrop').classList.remove('open'); $('#menuSheet').classList.remove('open'); const ss = $('#syncSheet'); if (ss) ss.classList.remove('open'); }
 
 function exportSongs(){
@@ -2849,6 +2858,7 @@ $('#addBtn').onclick = () => openEditor(true);
 $('#menuBtn').onclick = openMenu;
 syncTestBtn();
 $('#testModeBtn').onclick = () => {
+  if (!isKin()) return;
   testMode = !testMode;
   try { localStorage.setItem('bandbook.testmode', testMode ? '1' : '0'); } catch(e){}
   syncTestBtn();
