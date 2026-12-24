@@ -319,10 +319,8 @@
   .chord .sub.sbs::before{content:'';position:absolute;left:-6px;top:50%;width:2px;height:.8em;transform:translateY(-50%);background:var(--muted);border-radius:1px}
   .qe-on .chord[data-qli]{touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
   .step-sticky .step-track{position:sticky;top:calc(var(--tb-h,56px) - 1px);z-index:15;background:var(--bg);padding:8px 0 8px;margin:0 0 8px}
-  .cp-tools{display:flex;gap:8px;margin:0 0 10px}
-  .cp-tools button{flex:0 0 auto;height:34px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--text,inherit);font:inherit;font-size:13px;font-weight:700}
-  .cp-tools button.on{background:var(--accent);border-color:var(--accent);color:#fff}
-  .cp-tools button.hidden{display:none}
+  .cp-row2{justify-content:flex-start;gap:14px}
+  .cp-key button.hidden{display:none}
 </style>
 </head>
 <body>
@@ -332,7 +330,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.24</span>
+        <span class="version">v10.26</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -546,9 +544,11 @@
               <div class="cp-key"><button type="button" id="cp7" class="cp-tog" aria-pressed="false">7th</button></div>
               <div class="cp-key"><button type="button" id="cpDown" aria-label="Key down">−</button><span id="cpKey">C</span><button type="button" id="cpUp" aria-label="Key up">+</button></div>
               <div class="cp-key"><button type="button" id="cpOctDown" aria-label="Octave down">−</button><span class="oct-label">Octave 4</span><button type="button" id="cpOctUp" aria-label="Octave up">+</button></div>
-              <div class="cp-key"><button type="button" id="cpVolDown" aria-label="Volume down">−</button><span class="vol-label">Vol 6</span><button type="button" id="cpVolUp" aria-label="Volume up">+</button></div>
             </div>
-            <div class="cp-tools"><button type="button" id="cpInput" class="cp-tog" aria-pressed="false">Input</button><button type="button" id="cpNext" class="cp-tog hidden">Next →</button></div>
+            <div class="cp-head cp-row2">
+              <div class="cp-key"><button type="button" id="cpVolDown" aria-label="Volume down">−</button><span class="vol-label">Vol 6</span><button type="button" id="cpVolUp" aria-label="Volume up">+</button></div>
+              <div class="cp-key"><button type="button" id="cpInput" class="cp-tog" aria-pressed="false">Input</button><button type="button" id="cpNext" class="cp-tog hidden">Next →</button></div>
+            </div>
             <div class="cp-grid" id="cpGrid"></div>
           </div>
         </div>
@@ -2445,7 +2445,11 @@ function cpNextBox(){
   const i = cur ? inputs.indexOf(cur) : -1;
   const nx = inputs[i + 1];
   if (!nx){ toast(cur ? 'No more chord boxes' : 'Tap a chord box first'); return; }
-  nx.focus({preventScroll: true});
+  if (document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('chord-input')) document.activeElement.blur();
+  lastFocus = nx.dataset.inst !== undefined
+    ? {inst: Number(nx.dataset.inst), ci: Number(nx.dataset.ci)}
+    : {key: nx.dataset.key, part: Number(nx.dataset.part)};
+  markTarget();
   const br = box.getBoundingClientRect(), r = nx.getBoundingClientRect();
   if (r.bottom > br.bottom - 8) box.scrollTop += r.bottom - br.bottom + 40;
   else if (r.top < br.top + 8) box.scrollTop -= br.top - r.top + 40;
