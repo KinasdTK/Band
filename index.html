@@ -296,11 +296,9 @@
   .ver-select{appearance:none;-webkit-appearance:none;border:1px solid var(--line);background:var(--surface2);color:var(--accent);font:inherit;font-size:13px;font-weight:750;padding:3px 24px 3px 10px;border-radius:999px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 13px) 55%,calc(100% - 9px) 55%;background-size:4px 4px,4px 4px;background-repeat:no-repeat}
   .ver-badge{font-size:11px;font-weight:750;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 7px;margin-left:6px;white-space:nowrap}
   .chord.bar,.chord.end{position:relative}
-  .chord.bar{padding-left:7px}
-  .chord.end{padding-right:8px}
-  .chord.end::after{content:'';position:absolute;right:0;top:50%;width:2px;height:.8em;transform:translateY(-50%);background:var(--muted);border-radius:1px}
+  .chord.end::after{content:'';position:absolute;right:-6px;top:50%;width:2px;height:.8em;transform:translateY(-50%);background:var(--muted);border-radius:1px}
   .chord-line.inst .chord{align-self:flex-start}
-  .chord.bar::before{content:'';position:absolute;left:0;top:50%;width:2px;height:.8em;transform:translateY(-50%);background:var(--muted);border-radius:1px}
+  .chord.bar::before{content:'';position:absolute;left:-6px;top:50%;width:2px;height:.8em;transform:translateY(-50%);background:var(--muted);border-radius:1px}
   .bar-panel{margin:12px 0 4px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--surface2)}
   .bar-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
   .bar-lbl{font-size:12px;font-weight:750;color:var(--muted)}
@@ -320,7 +318,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.2</span>
+        <span class="version">v10.4</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -625,6 +623,7 @@ function show(screen){
   $('#screen-' + screen).classList.add('active');
   window.scrollTo(0,0);
   if (screen !== 'viewer') stopScroll();
+  if (screen === 'library'){ const pp = $('#pianoPanel'); if (pp) pp.classList.remove('open'); const pb = $('#pianoBtn'); if (pb) pb.classList.remove('on'); }
 }
 function toast(msg){
   const t = $('#toast');
