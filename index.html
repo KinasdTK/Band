@@ -327,7 +327,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.16</span>
+        <span class="version">v10.17</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -2770,6 +2770,42 @@ function moveChordInLine(line, ci, dir){
     renderLyrics();
   });
   box.addEventListener('click', e => { if (Date.now() - swipedAt < 500){ e.stopPropagation(); e.preventDefault(); } }, true);
+})();
+(function(){
+  const lib = $('#screen-library');
+  const ind = document.createElement('div');
+  ind.style.cssText = 'position:fixed;left:50%;top:0;transform:translate(-50%,-48px);width:40px;height:40px;border-radius:50%;background:var(--card,#fff);color:var(--accent,#333);box-shadow:0 2px 10px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;font-size:20px;z-index:60;pointer-events:none;opacity:0';
+  ind.textContent = '↓';
+  document.body.appendChild(ind);
+  const LIMIT = 90;
+  let y0 = null, pull = 0;
+  const reset = () => { ind.style.transition = 'transform .2s,opacity .2s'; ind.style.opacity = '0'; ind.style.transform = 'translate(-50%,-48px)'; y0 = null; pull = 0; };
+  lib.addEventListener('touchstart', e => {
+    const menuOpen = document.querySelector('.sheet.open, #sheetBackdrop.show');
+    y0 = (e.touches.length === 1 && window.scrollY <= 0 && lib.classList.contains('active') && !menuOpen) ? e.touches[0].clientY : null;
+    pull = 0;
+    ind.style.transition = 'none';
+  }, {passive: true});
+  lib.addEventListener('touchmove', e => {
+    if (y0 === null) return;
+    const d = e.touches[0].clientY - y0;
+    if (d <= 0 || window.scrollY > 0){ pull = 0; ind.style.opacity = '0'; return; }
+    pull = d;
+    const k = Math.min(d * 0.6, LIMIT);
+    ind.style.opacity = String(Math.min(1, d / 60));
+    ind.style.transform = 'translate(-50%,' + (k - 48 + 10) + 'px) rotate(' + (d >= LIMIT / 0.6 ? 180 : 0) + 'deg)';
+  }, {passive: true});
+  lib.addEventListener('touchend', () => {
+    if (y0 === null) return;
+    if (pull * 0.6 >= LIMIT){
+      ind.textContent = '⟳';
+      ind.style.transition = 'transform .15s';
+      ind.style.transform = 'translate(-50%,40px)';
+      toast('Refreshing…');
+      setTimeout(() => location.reload(), 250);
+    } else reset();
+  }, {passive: true});
+  lib.addEventListener('touchcancel', reset, {passive: true});
 })();
 $('#qeBtn').onclick = () => {
   if (qeActive){ exitQuickEdit(); return; }
