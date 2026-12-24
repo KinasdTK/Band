@@ -317,6 +317,7 @@
   .chord-line.hassig{padding-top:12px}
   .chord .sub{position:relative;margin-left:8px}
   .chord .sub.sbs::before{content:'';position:absolute;left:-6px;top:50%;width:2px;height:.8em;transform:translateY(-50%);background:var(--muted);border-radius:1px}
+  .qe-on .chord[data-qli]{touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 </style>
 </head>
 <body>
@@ -326,7 +327,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.15</span>
+        <span class="version">v10.16</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -2721,6 +2722,55 @@ function writeQuickEdit(li, ci, val){
   s.content = lines.join('\n');
   save();
 }
+function moveChordInLine(line, ci, dir){
+  let plain = '', last = 0, k = 0;
+  const chords = [];
+  String(line).replace(/\[([^\]]+)\]/g, (m, c, idx) => { plain += line.slice(last, idx); last = idx + m.length; chords.push({off: plain.length, txt: m}); return m; });
+  plain += line.slice(last);
+  const me = chords[ci];
+  if (!me) return {err: 'Nothing to move'};
+  const tokens = tokensForLine(plain);
+  const idxOf = off => { let i = tokens.findIndex(t => !t.space && t.end > off); return i; };
+  const ti = idxOf(me.off);
+  if (ti < 0) return {err: 'Nothing to move'};
+  let ni = ti + dir;
+  while (tokens[ni] && tokens[ni].space) ni += dir;
+  if (!tokens[ni]) return {err: dir < 0 ? 'Already at the start of the line' : 'Already at the end of the line'};
+  if (chords.some((c, i) => i !== ci && idxOf(c.off) === ni)) return {err: 'That spot already has a chord'};
+  me.off = tokens[ni].start;
+  const order = chords.map((c, i) => ({c, i})).sort((a, b) => a.c.off - b.c.off || a.i - b.i);
+  let out = '', pos = 0;
+  order.forEach(o => { out += plain.slice(pos, o.c.off) + o.c.txt; pos = o.c.off; });
+  out += plain.slice(pos);
+  return {line: out};
+}
+(function(){
+  const box = $('#lyrics');
+  let st = null, swipedAt = 0;
+  box.addEventListener('pointerdown', e => {
+    const el = qeActive && e.target.closest('.chord[data-qli]');
+    st = el && !el.querySelector('.qe-input') ? {x: e.clientX, y: e.clientY, el} : null;
+  });
+  window.addEventListener('pointercancel', () => { st = null; });
+  window.addEventListener('pointerup', e => {
+    if (!st || !qeActive){ st = null; return; }
+    const dx = e.clientX - st.x, dy = e.clientY - st.y, el = st.el;
+    st = null;
+    if (Math.abs(dx) < 28 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    swipedAt = Date.now();
+    const s = currentSong();
+    if (!s) return;
+    const li = Number(el.dataset.qli), ci = Number(el.dataset.qci);
+    const lines = (s.content || '').split('\n');
+    const r = moveChordInLine(lines[li] || '', ci, dx < 0 ? -1 : 1);
+    if (r.err){ toast(r.err); return; }
+    lines[li] = r.line;
+    s.content = lines.join('\n');
+    save();
+    renderLyrics();
+  });
+  box.addEventListener('click', e => { if (Date.now() - swipedAt < 500){ e.stopPropagation(); e.preventDefault(); } }, true);
+})();
 $('#qeBtn').onclick = () => {
   if (qeActive){ exitQuickEdit(); return; }
   if (barMode) exitBarMode();
@@ -2730,7 +2780,7 @@ $('#qeBtn').onclick = () => {
   }
   qeActive = true;
   $('#screen-viewer').classList.add('qe-on');
-  toast('Tap a chord to edit it');
+  toast('Tap a chord to edit it, swipe to move it');
 };
 $('#lyrics').addEventListener('click', e => {
   if (!qeActive) return;
