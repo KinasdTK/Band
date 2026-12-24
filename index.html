@@ -315,6 +315,8 @@
   .chord .arw{font-style:normal;margin-right:2px}
   .chord .tsig{position:absolute;left:0;bottom:100%;font-size:11px;font-weight:700;font-style:normal;color:var(--muted);line-height:1;letter-spacing:0;white-space:nowrap}
   .chord-line.hassig{padding-top:12px}
+  .chord .sub{position:relative;margin-left:8px}
+  .chord .sub.sbs::before{content:'';position:absolute;left:-6px;top:50%;width:2px;height:.8em;transform:translateY(-50%);background:var(--muted);border-radius:1px}
 </style>
 </head>
 <body>
@@ -324,7 +326,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.10</span>
+        <span class="version">v10.13</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -766,6 +768,13 @@ function fillViewerHeader(){
   sel.innerHTML = Array.from({length: n}, (_, i) => `<option value="${i}">Ver.${i + 1}</option>`).join('');
   sel.value = String(curVer);
 }
+$('#viewerTitle').style.cursor = 'pointer';
+$('#viewerTitle').addEventListener('click', () => {
+  const s = currentSong();
+  if (!s) return;
+  const q = [s.title, s.artist].filter(Boolean).join(' ');
+  window.open('https://open.spotify.com/search/' + encodeURIComponent(q), '_blank', 'noopener');
+});
 $('#verSelect').addEventListener('change', e => {
   if (typeof exitQuickEdit === 'function') exitQuickEdit();
   if (typeof exitBarMode === 'function') exitBarMode();
@@ -938,7 +947,7 @@ function renderLyrics(){
     if (last < line.length) parts.push({chord:'', text:line.slice(last)});
     const lineSig = parts.some(p => p.chord && hasSigAt(li, p.ci));
     if (hideLyrics){
-      const toks = parts.filter(p => p.chord && p.chord !== '-').map(p => `<span class="chord-token"><span class="chord${barCls(li, p.ci, qci)}" data-qli="${li}" data-qci="${p.ci}">${decoHtml(li, p.ci)}${esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span></span>`);
+      const toks = parts.filter(p => p.chord && p.chord !== '-').map(p => `<span class="chord-token"><span class="chord${barCls(li, p.ci, qci)}" data-qli="${li}" data-qci="${p.ci}">${decoHtml(li, p.ci)}${chordInner(li, p.ci, numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span></span>`);
       if (!toks.length) return;
       if (pendingLi === null) pendingLi = li;
       pending.push(...toks);
@@ -946,11 +955,11 @@ function renderLyrics(){
       return;
     }
     if (parts.some(p => p.chord) && parts.every(p => !p.text.trim())){
-      const cells = parts.filter(p => p.chord).map(p => `<span class="chord-token"><span class="chord has${barCls(li, p.ci, qci)}" data-qli="${li}" data-qci="${p.ci}">${decoHtml(li, p.ci)}${p.chord === '-' ? '&nbsp;' : esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span></span>`).join('');
+      const cells = parts.filter(p => p.chord).map(p => `<span class="chord-token"><span class="chord has${barCls(li, p.ci, qci)}" data-qli="${li}" data-qci="${p.ci}">${decoHtml(li, p.ci)}${p.chord === '-' ? '&nbsp;' : chordInner(li, p.ci, numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span></span>`).join('');
       out.push(`<div class="chord-line inst${lineSig ? ' hassig' : ''}">${cells}</div>`);
       return;
     }
-    const html = parts.map(p => `<span class="chord-token">${p.chord ? `<span class="chord has${barCls(li, p.ci, qci)}" data-qli="${li}" data-qci="${p.ci}">${decoHtml(li, p.ci)}${p.chord === '-' ? '&nbsp;' : esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span>` : '<span class="chord">&nbsp;</span>'}<span class="lyric">${esc(p.text)}</span></span>`).join('');
+    const html = parts.map(p => `<span class="chord-token">${p.chord ? `<span class="chord has${barCls(li, p.ci, qci)}" data-qli="${li}" data-qci="${p.ci}">${decoHtml(li, p.ci)}${p.chord === '-' ? '&nbsp;' : chordInner(li, p.ci, numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span>` : '<span class="chord">&nbsp;</span>'}<span class="lyric">${esc(p.text)}</span></span>`).join('');
     out.push(`<div class="chord-line${lineSig ? ' hassig' : ''}">${html}</div>`);
   };
   content.split('\n').forEach((line, li) => {
@@ -2515,6 +2524,17 @@ function commitRowDrag(sec, from, to){
   lastFocus = null;
   adjRender(false);
 }
+function effBefore(line, ci){
+  let n = 0, i = 0;
+  String(line || '').replace(/\[([^\]]+)\]/g, (m, c) => { if (i++ < ci) n += Math.max(1, c.trim().split(/\s+/).length); return m; });
+  return n;
+}
+function chordInner(li, ci, text){
+  const s = currentSong(), b = s && s.bars, raw = String(text);
+  if (!b || !b.n || !/\S\s+\S/.test(raw.trim())) return esc(raw);
+  const parts = raw.trim().split(/\s+/), base = effBefore(barLinesOf(s.content)[li], ci);
+  return parts.map((p, j) => j === 0 ? esc(p) : '  ' + ((base + j) % b.n === 0 ? '<span class="sub sbs">' + esc(p) + '</span>' : esc(p))).join('');
+}
 function lineHasChord(line){
   const tl = String(line || '').trim();
   if (/^\[[^\]]+\]$/.test(tl)){
@@ -2535,7 +2555,7 @@ function isBarStart(li, ci){
   if (ci === 0 && !canJoinPrev(barLinesOf(s.content), li)) return true;
   const k = li + ':' + ci;
   if (b.set && Object.prototype.hasOwnProperty.call(b.set, k)) return b.set[k] === 1;
-  return ci % b.n === 0;
+  return effBefore(barLinesOf(s.content)[li], ci) % b.n === 0;
 }
 function decoHtml(li, ci){
   const s = currentSong(), b = s && s.bars;
@@ -2608,13 +2628,15 @@ $('#lyrics').addEventListener('click', e => {
   const tk = li + ':' + ci;
   if (barTool === 'sig'){
     if (!isBarStart(li, ci)){ toast('Pick the first chord of a bar'); return; }
-    const cur = (s.bars.sig || {})[tk] || '';
+    let lastSig = {};
+    try { lastSig = JSON.parse(localStorage.getItem('bandbook.lastsig') || '{}') || {}; } catch(e){}
+    const cur = (s.bars.sig || {})[tk] || lastSig[s.id] || '';
     const v = prompt('Time signature for this bar (e.g. 2/4). Leave empty to remove it.', cur);
     if (v === null){ setBarTool(null); return; }
     const val = v.trim();
     if (val && !/^\d{1,2}\/\d{1,2}$/.test(val)){ toast('Use a format like 2/4'); return; }
     const sig = Object.assign({}, s.bars.sig);
-    if (val) sig[tk] = val; else delete sig[tk];
+    if (val){ sig[tk] = val; lastSig[s.id] = val; try { localStorage.setItem('bandbook.lastsig', JSON.stringify(lastSig)); } catch(e){} } else delete sig[tk];
     s.bars = Object.assign({}, s.bars, {sig});
     save(); renderLyrics(); setBarTool(null);
     return;
@@ -2627,7 +2649,7 @@ $('#lyrics').addEventListener('click', e => {
     return;
   }
   if (ci === 0 && !canJoinPrev(barLinesOf(s.content), li)){ toast('No chord line above to join'); return; }
-  const cur = isBarStart(li, ci), dflt = ci % s.bars.n === 0;
+  const cur = isBarStart(li, ci), dflt = effBefore(barLinesOf(s.content)[li], ci) % s.bars.n === 0;
   const set = Object.assign({}, s.bars.set || {});
   const key = li + ':' + ci;
   if (!cur === dflt) delete set[key]; else set[key] = cur ? 0 : 1;
@@ -3017,7 +3039,7 @@ function toBarText(content, bars){
     if (ci === 0 && !canJoinPrev(all, li)) return true;
     const k = li + ':' + ci;
     if (B.set && Object.prototype.hasOwnProperty.call(B.set, k)) return B.set[k] === 1;
-    return ci % B.n === 0;
+    return effBefore(all[li], ci) % B.n === 0;
   };
   const out = [];
   all.forEach((line, li) => {
@@ -3027,13 +3049,18 @@ function toBarText(content, bars){
       const inner = tl.slice(1, -1).trim();
       if (inner !== '-' && !isChordName(inner)){ out.push(inner + ' :'); return; }
     }
-    const chords = [...line.matchAll(/\[([^\]]+)\]/g)].map(m => m[1].trim().replace(/\s+/g, ' '));
-    if (!chords.length){ out.push(line); return; }
+    const brackets = [...line.matchAll(/\[([^\]]+)\]/g)].map(m => m[1].trim());
+    if (!brackets.length){ out.push(line); return; }
     const groups = [];
-    chords.forEach((c, ci) => { if (startAt(li, ci) || !groups.length) groups.push({c: [c], ci}); else groups[groups.length - 1].c.push(c); });
+    let eff = 0;
+    brackets.forEach((br, ci) => br.split(/\s+/).forEach((c, j) => {
+      const st = j > 0 ? (eff % B.n === 0) : startAt(li, ci);
+      eff++;
+      if (st || !groups.length) groups.push({c: [c], ci, j}); else groups[groups.length - 1].c.push(c);
+    }));
     const joinPrev = !startAt(li, 0);
     const openEnd = canJoinPrev(all, li + 1) && !startAt(li + 1, 0);
-    const gtxt = g => g.c.join(' ') + ((B.sig && B.sig[li + ':' + g.ci] && startAt(li, g.ci)) ? ' ' + B.sig[li + ':' + g.ci] : '');
+    const gtxt = g => g.c.join(' ') + ((g.j === 0 && B.sig && B.sig[li + ':' + g.ci] && startAt(li, g.ci)) ? ' ' + B.sig[li + ':' + g.ci] : '');
     out.push((joinPrev ? '' : '| ') + groups.map(gtxt).join(' | ') + (openEnd ? '' : ' |'));
     const text = line.replace(/\[[^\]]+\]/g, '');
     if (text.trim()) out.push(text.trim());
@@ -3094,7 +3121,7 @@ function fromBarText(text){
       p += g.length;
     });
     for (let ci = 0; ci < p; ci++){
-      const actual = starts.has(ci), dflt = ci % n === 0;
+      const actual = starts.has(ci), dflt = effBefore(out[li], ci) % n === 0;
       if (actual !== dflt) set[li + ':' + ci] = actual ? 1 : 0;
     }
   });
