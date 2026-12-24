@@ -318,6 +318,7 @@
   .chord .sub{position:relative;margin-left:8px}
   .chord .sub.sbs::before{content:'';position:absolute;left:-6px;top:50%;width:2px;height:.8em;transform:translateY(-50%);background:var(--muted);border-radius:1px}
   .qe-on .chord[data-qli]{touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  .step-sticky .step-track{position:sticky;top:calc(var(--tb-h,56px) - 1px);z-index:15;background:var(--bg);padding:8px 0 8px;margin:0 0 8px}
 </style>
 </head>
 <body>
@@ -327,7 +328,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.17</span>
+        <span class="version">v10.19</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -564,6 +565,7 @@
     <button id="exportBtn">Export songbook (.json)</button>
     <button id="importBtn">Import songbook</button>
     <button id="syncMenuBtn">Cloud sync <span id="syncMenuState" style="float:right;color:var(--muted);font-weight:600;font-size:13px">Off</span></button>
+    <button id="testModeBtn">Test mode <span id="testModeState" style="float:right;color:var(--muted);font-weight:600;font-size:13px">Off</span></button>
     <button id="themeBtn">Toggle light / dark</button>
   </div>
 </div>
@@ -1285,6 +1287,9 @@ function goStep(n, opts){
   }
   if (n === 3){ cpInitKey(); adjUndo.length = 0; lastFocus = null; renderChordEntry(); if (opts.line !== undefined) setTimeout(() => scrollEditorToLine(opts.line), 0); }
   $$('.wizard-step').forEach(el => el.classList.remove('active'));
+  const edScr = $('#screen-editor'), edTop = edScr.querySelector('.topbar');
+  edScr.style.setProperty('--tb-h', (edTop ? edTop.offsetHeight : 56) + 'px');
+  edScr.classList.toggle('step-sticky', testMode && n <= 2);
   $('#step' + n).classList.add('active');
   $$('.step-pill').forEach(p => {
     const num = Number(p.dataset.pill);
@@ -2172,6 +2177,8 @@ function nextSection(){
 }
 function stopScroll(){}
 
+let testMode = localStorage.getItem('bandbook.testmode') === '1';
+function syncTestBtn(){ const e = $('#testModeState'); if (e) e.textContent = testMode ? 'On' : 'Off'; }
 function openMenu(){ $('#menuBackdrop')?.classList.add('open'); $('#sheetBackdrop').classList.add('open'); $('#menuSheet').classList.add('open'); }
 function closeMenu(){ $('#sheetBackdrop').classList.remove('open'); $('#menuSheet').classList.remove('open'); const ss = $('#syncSheet'); if (ss) ss.classList.remove('open'); }
 
@@ -2840,6 +2847,13 @@ $('#favFilterBtn').onclick = () => {
 syncFavBtn();
 $('#addBtn').onclick = () => openEditor(true);
 $('#menuBtn').onclick = openMenu;
+syncTestBtn();
+$('#testModeBtn').onclick = () => {
+  testMode = !testMode;
+  try { localStorage.setItem('bandbook.testmode', testMode ? '1' : '0'); } catch(e){}
+  syncTestBtn();
+  toast(testMode ? 'Test mode on' : 'Test mode off');
+};
 $('#sheetBackdrop').onclick = closeMenu;
 function saveViewerNote(idx, text, isNew){
   const song = currentSong();
