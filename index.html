@@ -320,7 +320,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v9.9</span>
+        <span class="version">v10.1</span>
         <h1>Band Book</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -548,7 +548,24 @@
     <button id="selectBtn">Select songs</button>
     <button id="exportBtn">Export songbook (.json)</button>
     <button id="importBtn">Import songbook</button>
+    <button id="syncMenuBtn">Cloud sync <span id="syncMenuState" style="float:right;color:var(--muted);font-weight:600;font-size:13px">Off</span></button>
     <button id="themeBtn">Toggle light / dark</button>
+  </div>
+</div>
+<div class="sheet" id="syncSheet">
+  <div class="grabber"></div>
+  <h3>Cloud sync</h3>
+  <p id="syncStatus">Not connected. Songs are saved on this device only.</p>
+  <div id="syncForm">
+    <div class="field"><label class="label" for="syncCode">Sync code</label>
+      <input id="syncCode" class="input" placeholder="projectId|apiKey" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <div class="field"><label class="label" for="syncName">Your name</label>
+      <input id="syncName" class="input" placeholder="e.g. Mla" autocomplete="off"></div>
+  </div>
+  <div class="sheet-actions">
+    <button id="syncConnectBtn">Connect</button>
+    <button id="syncCopyBtn" class="hidden">Copy sync code for bandmates</button>
+    <button id="syncOffBtn" class="hidden">Disconnect</button>
   </div>
 </div>
 <input type="file" id="importFile" accept=".json,application/json" class="hidden">
@@ -594,8 +611,11 @@ function load(){
   } catch(e){}
   return seed;
 }
+var sync = {cfg:null, db:null, fs:null, unsub:null, joined:false, applying:false, shadow:{}, t:null};
 function save(){
+  if (sync.cfg && typeof stampDirty === 'function') stampDirty();
   localStorage.setItem(STORE_KEY, JSON.stringify(songs));
+  if (sync.cfg && !sync.applying) schedulePush();
 }
 function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
 function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -2118,7 +2138,7 @@ function nextSection(){
 function stopScroll(){}
 
 function openMenu(){ $('#menuBackdrop')?.classList.add('open'); $('#sheetBackdrop').classList.add('open'); $('#menuSheet').classList.add('open'); }
-function closeMenu(){ $('#sheetBackdrop').classList.remove('open'); $('#menuSheet').classList.remove('open'); }
+function closeMenu(){ $('#sheetBackdrop').classList.remove('open'); $('#menuSheet').classList.remove('open'); const ss = $('#syncSheet'); if (ss) ss.classList.remove('open'); }
 
 function exportSongs(){
   const blob = new Blob([JSON.stringify(songs, null, 2)], {type:'application/json'});
@@ -2139,7 +2159,7 @@ function importSongs(file){
     try {
       const data = JSON.parse(reader.result);
       if (!Array.isArray(data)) throw new Error();
-      const incoming = data.filter(s => s && s.title).map(s => ({id:s.id || uid(), title:s.title, artist:s.artist || '', key:s.key || '', tempo:s.tempo || '', content:s.content || '', favorite:!!s.favorite, ...cleanBars(s), ...(Array.isArray(s.versions) && s.versions.length ? {versions: s.versions.map(v => ({artist:v.artist || '', key:v.key || '', tempo:v.tempo || '', content:v.content || '', ...cleanBars(v)}))} : {})}));
+      const incoming = data.filter(s => s && s.title).map(s => ({id:s.id || uid(), title:s.title, artist:s.artist || '', key:s.key || '', tempo:s.tempo || '', content:s.content || '', favorite:!!s.favorite, ...cleanBars(s), ...(s.meta && typeof s.meta === 'object' ? {meta: s.meta} : {}), ...(Array.isArray(s.versions) && s.versions.length ? {versions: s.versions.map(v => ({artist:v.artist || '', key:v.key || '', tempo:v.tempo || '', content:v.content || '', ...cleanBars(v)}))} : {})}));
       if (!confirm('Import ' + incoming.length + ' songs? Your existing songs will be kept.')) return;
       let added = 0, skipped = 0;
       incoming.forEach(s => {
@@ -2861,6 +2881,315 @@ updateVolume();
 $('#pianoBtn').onclick = () => { $('#pianoPanel').classList.toggle('open'); $('#pianoBtn').classList.toggle('on'); };
 
 renderLibrary();
+
+// ===== Cloud sync (Firebase Firestore) =====
+const SYNC_CFG_KEY = 'bandbook.sync.cfg', SYNC_SHADOW_KEY = 'bandbook.sync.shadow';
+const FB_BASE = 'https://www.gstatic.com/firebasejs/10.14.1/';
+const SEED_IDS = new Set(seed.map(s => s.id));
+const DOC_EXCLUDE = new Set(['id','title','artist','singer','key','tempo','bpm','content','barContent','bars','versions','favorite','created','updated','updatedBy','deleted','schema','src','meta','image','pdfGuitar','pdfBass','pdfDrum','stems','stemOffset','timeSigDisplay']);
+
+function placeChords(l, chords){
+  const k = chords.length;
+  if (!k) return l;
+  const chars = [...l], L = chars.length;
+  if (!L) return chords.map(c => '[' + c + ']').join('  ');
+  const w = ch => /[A-Za-z0-9'’]/.test(ch || '');
+  const pos = chords.map((_, i) => {
+    let p = Math.floor(i * L / k);
+    while (p > 0 && w(chars[p]) && w(chars[p - 1])) p--;
+    return p;
+  });
+  let out = '', pi = 0;
+  chars.forEach((ch, i) => {
+    while (pi < k && pos[pi] <= i){ out += '[' + chords[pi] + ']'; pi++; }
+    out += ch;
+  });
+  return out;
+}
+function toBarText(content, bars){
+  const B = bars && bars.n ? bars : {n: 2, set: {}};
+  const startAt = (li, ci) => {
+    if (ci === 0) return true;
+    const k = li + ':' + ci;
+    if (B.set && Object.prototype.hasOwnProperty.call(B.set, k)) return B.set[k] === 1;
+    return ci % B.n === 0;
+  };
+  const out = [];
+  (content || '').split('\n').forEach((line, li) => {
+    const tl = line.trim();
+    if (/^\[[^\]]+\]$/.test(tl)){
+      if (isMetaLine(tl)) return;
+      const inner = tl.slice(1, -1).trim();
+      if (inner !== '-' && !isChordName(inner)){ out.push(inner + ' :'); return; }
+    }
+    const chords = [...line.matchAll(/\[([^\]]+)\]/g)].map(m => m[1].trim().replace(/\s+/g, ' '));
+    if (!chords.length){ out.push(line); return; }
+    const groups = [];
+    chords.forEach((c, ci) => { if (startAt(li, ci) || !groups.length) groups.push([c]); else groups[groups.length - 1].push(c); });
+    out.push('| ' + groups.map(g => g.join(' ')).join(' | ') + ' |');
+    const text = line.replace(/\[[^\]]+\]/g, '');
+    if (text.trim()) out.push(text.trim());
+  });
+  return out.join('\n');
+}
+function fromBarText(text){
+  const out = [], lineBars = [];
+  let pend = null;
+  const clean = tok => tok && tok !== '♪' && !/^\d+\/\d+$/.test(tok);
+  const flush = () => {
+    if (!pend) return;
+    out.push(pend.flat().map(c => '[' + c + ']').join('  '));
+    lineBars[out.length - 1] = pend.map(g => g.length);
+    pend = null;
+  };
+  (text || '').split('\n').forEach(raw => {
+    const l = raw.trim();
+    if (l.startsWith('|')){
+      flush();
+      const groups = l.split('|').map(s => s.trim()).filter(Boolean).map(g => g.split(/\s+/).filter(clean)).filter(g => g.length);
+      pend = groups.length ? groups : null;
+      return;
+    }
+    if (l === ''){ flush(); out.push(''); return; }
+    const hm = l.match(/^(.+?)\s*[:：]\s*$/);
+    if (hm && (/^[\w .'+-]{1,32}$/.test(hm[1]) || /^[\u4e00-\u9fff]{1,6}$/.test(hm[1]))){ flush(); out.push('[' + hm[1].trim() + ']'); return; }
+    if (pend){
+      out.push(placeChords(l, pend.flat()));
+      lineBars[out.length - 1] = pend.map(g => g.length);
+      pend = null;
+      return;
+    }
+    out.push(l);
+  });
+  flush();
+  const cnt = {};
+  lineBars.forEach(a => a && a.forEach(s => { cnt[s] = (cnt[s] || 0) + 1; }));
+  const keys = Object.keys(cnt);
+  if (!keys.length) return {content: out.join('\n'), bars: null};
+  let n = Number(keys.sort((a, b) => cnt[b] - cnt[a] || a - b)[0]) || 2;
+  n = Math.max(1, Math.min(4, n));
+  const set = {};
+  lineBars.forEach((a, li) => {
+    if (!a) return;
+    const starts = new Set();
+    let p = 0;
+    a.forEach(s => { starts.add(p); p += s; });
+    for (let ci = 1; ci < p; ci++){
+      const actual = starts.has(ci), dflt = ci % n === 0;
+      if (actual !== dflt) set[li + ':' + ci] = actual ? 1 : 0;
+    }
+  });
+  return {content: out.join('\n'), bars: {n, set}};
+}
+function toDoc(s){
+  const ver = v => ({artist: v.artist || '', singer: v.artist || '', key: v.key || '', tempo: v.tempo || '', bpm: Number(v.tempo) || null,
+    content: v.content || '', bars: v.bars || null, barContent: toBarText(v.content, v.bars)});
+  const d = Object.assign({
+    id: s.id, title: s.title || '', artist: s.artist || '', singer: s.artist || '', key: s.key || '', tempo: s.tempo || '',
+    bpm: Number(s.tempo) || null, content: s.content || '', bars: s.bars || null, barContent: toBarText(s.content, s.bars),
+    versions: (s.versions || []).map(ver)
+  }, s.meta || {}, {created: s.created || s.updated || Date.now(), updated: s.updated || Date.now(), updatedBy: s.updatedBy || '', deleted: false, schema: 1, src: 'bandbook'});
+  return JSON.parse(JSON.stringify(d));
+}
+function fromDoc(r){
+  const his = !!r.src && r.src !== 'bandbook';
+  const mk = o => {
+    if (his){
+      const c = fromBarText(o.barContent != null ? o.barContent : o.content);
+      const x = {artist: o.singer || o.artist || '', key: o.key || '', tempo: o.bpm ? String(o.bpm) : (o.tempo ? String(o.tempo) : ''), content: c.content};
+      if (c.bars) x.bars = c.bars;
+      return x;
+    }
+    const x = {artist: o.artist || o.singer || '', key: o.key || '', tempo: (o.tempo !== undefined && o.tempo !== null && o.tempo !== '') ? String(o.tempo) : (o.bpm ? String(o.bpm) : ''), content: o.content || ''};
+    if (o.bars) x.bars = o.bars;
+    return x;
+  };
+  const s = Object.assign({id: r.id, title: r.title || ''}, mk(r));
+  if (Array.isArray(r.versions) && r.versions.length) s.versions = r.versions.map(mk);
+  const meta = {};
+  Object.keys(r).forEach(k => { if (!DOC_EXCLUDE.has(k) && r[k] !== null && r[k] !== '') meta[k] = r[k]; });
+  if (Object.keys(meta).length) s.meta = meta;
+  s.created = r.created || r.updated || 0;
+  s.updated = r.updated || 0;
+  s.updatedBy = r.updatedBy || '';
+  return s;
+}
+function syncStamp(s){
+  const d = toDoc(s);
+  delete d.updated; delete d.updatedBy; delete d.created;
+  return JSON.stringify(d);
+}
+function stampDirty(){
+  const now = Date.now();
+  songs.forEach(s => {
+    if (SEED_IDS.has(s.id)) return;
+    if (sync.shadow[s.id] !== syncStamp(s)){ s.updated = now; s.updatedBy = sync.cfg.device || ''; if (!s.created) s.created = now; }
+  });
+}
+function saveShadow(){ try { localStorage.setItem(SYNC_SHADOW_KEY, JSON.stringify(sync.shadow)); } catch(e){} }
+function schedulePush(){ clearTimeout(sync.t); sync.t = setTimeout(syncPush, 500); }
+function syncPush(){
+  if (!sync.db || !sync.joined) return;
+  const F = sync.fs, col = id => F.doc(sync.db, 'bands', sync.cfg.band, 'songs', id);
+  const ids = new Set();
+  let touched = false;
+  songs.forEach(s => {
+    if (SEED_IDS.has(s.id)) return;
+    ids.add(s.id);
+    const sig = syncStamp(s);
+    if (sync.shadow[s.id] !== sig){
+      if (!s.updated){ s.updated = Date.now(); s.updatedBy = sync.cfg.device || ''; touched = true; }
+      F.setDoc(col(s.id), toDoc(s)).catch(e => syncStatus('error', e));
+      sync.shadow[s.id] = sig;
+    }
+  });
+  Object.keys(sync.shadow).forEach(id => {
+    if (sync.shadow[id] !== null && !ids.has(id)){
+      F.setDoc(col(id), {id, deleted: true, updated: Date.now(), updatedBy: sync.cfg.device || '', schema: 1, src: 'bandbook'}).catch(e => syncStatus('error', e));
+      sync.shadow[id] = null;
+    }
+  });
+  saveShadow();
+  if (touched) localStorage.setItem(STORE_KEY, JSON.stringify(songs));
+}
+function syncStatus(state, info){
+  sync.state = state;
+  let msg;
+  if (state === 'off') msg = 'Not connected. Songs are saved on this device only.';
+  else if (state === 'connecting') msg = 'Connecting…';
+  else if (state === 'online') msg = 'Connected as ' + (sync.cfg.device || 'unnamed') + '. Changes sync automatically.';
+  else if (state === 'cache') msg = 'Offline. Changes are kept on this device and will sync when you are back online.';
+  else msg = 'Sync problem: ' + ((info && (info.code || info.message)) || info || 'unknown') + (info && /permission/i.test(String(info.code || info.message)) ? ' (check the Firestore rules)' : '');
+  $('#syncStatus').textContent = msg;
+  $('#syncMenuState').textContent = {off: 'Off', connecting: 'Connecting…', online: 'On', cache: 'Offline', error: 'Problem'}[state] || '';
+  const on = !!sync.cfg;
+  $('#syncForm').classList.toggle('hidden', on);
+  $('#syncConnectBtn').classList.toggle('hidden', on);
+  $('#syncCopyBtn').classList.toggle('hidden', !on);
+  $('#syncOffBtn').classList.toggle('hidden', !on);
+}
+function refreshAfterRemote(ids){
+  renderLibrary();
+  if (!currentId || !ids.has(currentId) || !$('#screen-viewer').classList.contains('active') || qeActive || barMode) return;
+  const b = baseSong();
+  if (!b){ show('library'); toast('This song was deleted by a bandmate'); return; }
+  if (curVer > (b.versions || []).length) curVer = 0;
+  fillViewerHeader();
+  renderLyrics();
+  toast('Updated by ' + (b.updatedBy || 'a bandmate'));
+}
+function onRemote(snap){
+  const F = sync.fs;
+  syncStatus(snap.metadata.fromCache && !snap.metadata.hasPendingWrites ? 'cache' : 'online');
+  if (!sync.joined){
+    const live = snap.docs.map(d => d.data()).filter(r => !r.deleted);
+    if (live.length){
+      const mine = songs.filter(s => !SEED_IDS.has(s.id));
+      const extra = mine.filter(s => !live.some(r => r.id === s.id));
+      let replace = false;
+      if (extra.length && !sync.cfg.joined){
+        replace = confirm('The cloud already has ' + live.length + ' songs, and this device has ' + extra.length + ' songs that are not in the cloud.\n\nOK = replace this device\'s songs with the cloud songs\nCancel = keep both (merge)');
+      }
+      songs = replace ? [] : mine;
+      if (replace) sync.shadow = {};
+    }
+    sync.cfg.joined = true;
+    localStorage.setItem(SYNC_CFG_KEY, JSON.stringify(sync.cfg));
+  }
+  const changed = new Set();
+  snap.docChanges().forEach(ch => {
+    if (ch.type === 'removed' || ch.doc.metadata.hasPendingWrites) return;
+    const r = ch.doc.data(), id = r.id || ch.doc.id;
+    if (SEED_IDS.has(id)) return;
+    const idx = songs.findIndex(s => s.id === id), l = songs[idx];
+    if (currentId === id && $('#screen-editor').classList.contains('active') && l && (r.updated || 0) > (l.updated || 0)){
+      toast('A bandmate just edited this song. Saving will overwrite their change.');
+      return;
+    }
+    if (r.deleted){
+      if (l && (l.updated || 0) <= (r.updated || 0)){ songs.splice(idx, 1); changed.add(id); }
+      sync.shadow[id] = null;
+      return;
+    }
+    if (!l || (r.updated || 0) > (l.updated || 0)){
+      const s = fromDoc(r);
+      if (l && l.favorite) s.favorite = true;
+      if (l) songs[idx] = s; else songs.unshift(s);
+      sync.shadow[id] = syncStamp(s);
+      changed.add(id);
+    }
+  });
+  const first = !sync.joined;
+  sync.joined = true;
+  if (changed.size || first){
+    sync.applying = true;
+    localStorage.setItem(STORE_KEY, JSON.stringify(songs));
+    saveShadow();
+    sync.applying = false;
+    refreshAfterRemote(changed);
+  }
+  syncPush();
+}
+async function syncStart(cfg){
+  syncStop(true);
+  sync.cfg = cfg;
+  syncStatus('connecting');
+  try {
+    const [A, F] = await Promise.all([import(FB_BASE + 'firebase-app.js'), import(FB_BASE + 'firebase-firestore.js')]);
+    const app = A.initializeApp({apiKey: cfg.apiKey, projectId: cfg.project});
+    let db;
+    try { db = F.initializeFirestore(app, {localCache: F.persistentLocalCache({tabManager: F.persistentMultipleTabManager()}), ignoreUndefinedProperties: true}); }
+    catch(e){ db = F.getFirestore(app); }
+    sync.db = db; sync.fs = F;
+    try { sync.shadow = JSON.parse(localStorage.getItem(SYNC_SHADOW_KEY) || '{}') || {}; } catch(e){ sync.shadow = {}; }
+    sync.joined = false;
+    const now = Date.now();
+    songs.forEach(s => { if (!SEED_IDS.has(s.id) && !s.updated){ s.updated = now; s.updatedBy = cfg.device || ''; s.created = s.created || now; } });
+    sync.unsub = F.onSnapshot(F.collection(db, 'bands', cfg.band, 'songs'), {includeMetadataChanges: true}, onRemote, e => syncStatus('error', e));
+  } catch(e){
+    syncStatus(navigator.onLine ? 'error' : 'cache', e);
+  }
+}
+function syncStop(keepCfg){
+  if (sync.unsub){ try { sync.unsub(); } catch(e){} }
+  sync.unsub = null; sync.db = null; sync.joined = false;
+  if (!keepCfg){ sync.cfg = null; localStorage.removeItem(SYNC_CFG_KEY); }
+}
+function syncCodeOf(cfg){ return cfg.band === 'band' ? [cfg.project, cfg.apiKey].join('|') : [cfg.project, cfg.apiKey, cfg.band].join('|'); }
+function openSync(){
+  closeMenu();
+  $('#sheetBackdrop').classList.add('open');
+  $('#syncSheet').classList.add('open');
+  $('#syncName').value = (sync.cfg && sync.cfg.device) || localStorage.getItem('bandbook.sync.name') || '';
+  syncStatus(sync.state || (sync.cfg ? 'connecting' : 'off'));
+}
+$('#syncMenuBtn').onclick = openSync;
+$('#syncConnectBtn').onclick = () => {
+  const parts = $('#syncCode').value.trim().split('|').map(x => x.trim());
+  if (parts.length < 2 || parts.length > 3 || parts.some(x => !x)){ toast('Sync code looks like projectId|apiKey'); return; }
+  const device = $('#syncName').value.trim() || 'Phone';
+  localStorage.setItem('bandbook.sync.name', device);
+  const cfg = {project: parts[0], apiKey: parts[1], band: parts[2] || 'band', device, joined: false};
+  localStorage.setItem(SYNC_CFG_KEY, JSON.stringify(cfg));
+  syncStart(cfg);
+};
+$('#syncOffBtn').onclick = () => {
+  if (!confirm('Disconnect cloud sync? Songs stay on this device.')) return;
+  syncStop(false);
+  syncStatus('off');
+};
+$('#syncCopyBtn').onclick = async () => {
+  const code = syncCodeOf(sync.cfg);
+  try { await navigator.clipboard.writeText(code); toast('Sync code copied'); } catch(e){ prompt('Copy this sync code:', code); }
+};
+window.addEventListener('online', () => { if (sync.cfg && !sync.db) syncStart(sync.cfg); });
+(function(){
+  try {
+    const cfg = JSON.parse(localStorage.getItem(SYNC_CFG_KEY) || 'null');
+    if (cfg && cfg.project && cfg.apiKey && cfg.band) syncStart(cfg); else syncStatus('off');
+  } catch(e){ syncStatus('off'); }
+})();
+
 </script>
 </body>
 </html>
