@@ -318,7 +318,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.5</span>
+        <span class="version">v10.6</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -2480,9 +2480,24 @@ function commitRowDrag(sec, from, to){
   lastFocus = null;
   adjRender(false);
 }
+function lineHasChord(line){
+  const tl = String(line || '').trim();
+  if (/^\[[^\]]+\]$/.test(tl)){
+    const inner = tl.slice(1, -1).trim();
+    if (isMetaLine(tl) || (inner !== '-' && !isChordName(inner))) return false;
+  }
+  return /\[[^\]]+\]/.test(tl);
+}
+let barLinesSrc = null, barLines = [];
+function barLinesOf(content){
+  if (content !== barLinesSrc){ barLinesSrc = content; barLines = String(content || '').split('\n'); }
+  return barLines;
+}
+function canJoinPrev(lines, li){ return li > 0 && lineHasChord(lines[li - 1]) && lineHasChord(lines[li]); }
 function isBarStart(li, ci){
   const s = currentSong(), b = s && s.bars;
   if (!b || !b.n) return false;
+  if (ci === 0 && !canJoinPrev(barLinesOf(s.content), li)) return true;
   const k = li + ':' + ci;
   if (b.set && Object.prototype.hasOwnProperty.call(b.set, k)) return b.set[k] === 1;
   return ci % b.n === 0;
@@ -2490,7 +2505,12 @@ function isBarStart(li, ci){
 function barCls(li, ci, n){
   const s = currentSong(), b = s && s.bars;
   if (!b || !b.n) return '';
-  return (isBarStart(li, ci) ? ' bst' : '') + (ci === n - 1 ? ' ben' : '');
+  let end = false;
+  if (ci === n - 1){
+    const lines = barLinesOf(s.content);
+    end = !canJoinPrev(lines, li + 1) || isBarStart(li + 1, 0);
+  }
+  return (isBarStart(li, ci) ? ' bst' : '') + (end ? ' ben' : '');
 }
 let barMode = false;
 function syncBarSeg(){
@@ -2526,7 +2546,7 @@ $('#lyrics').addEventListener('click', e => {
   const s = currentSong();
   if (!s || !s.bars || !s.bars.n){ toast('Choose chords per bar first'); return; }
   const li = Number(el.dataset.qli), ci = Number(el.dataset.qci);
-  if (ci === 0){ toast('A line always starts a new bar'); return; }
+  if (ci === 0 && !canJoinPrev(barLinesOf(s.content), li)){ toast('No chord line above to join'); return; }
   const cur = isBarStart(li, ci), dflt = ci % s.bars.n === 0;
   const set = Object.assign({}, s.bars.set || {});
   const key = li + ':' + ci;
@@ -2908,14 +2928,15 @@ function placeChords(l, chords){
 }
 function toBarText(content, bars){
   const B = bars && bars.n ? bars : {n: 2, set: {}};
+  const all = String(content || '').split('\n');
   const startAt = (li, ci) => {
-    if (ci === 0) return true;
+    if (ci === 0 && !canJoinPrev(all, li)) return true;
     const k = li + ':' + ci;
     if (B.set && Object.prototype.hasOwnProperty.call(B.set, k)) return B.set[k] === 1;
     return ci % B.n === 0;
   };
   const out = [];
-  (content || '').split('\n').forEach((line, li) => {
+  all.forEach((line, li) => {
     const tl = line.trim();
     if (/^\[[^\]]+\]$/.test(tl)){
       if (isMetaLine(tl)) return;
@@ -2926,7 +2947,9 @@ function toBarText(content, bars){
     if (!chords.length){ out.push(line); return; }
     const groups = [];
     chords.forEach((c, ci) => { if (startAt(li, ci) || !groups.length) groups.push([c]); else groups[groups.length - 1].push(c); });
-    out.push('| ' + groups.map(g => g.join(' ')).join(' | ') + ' |');
+    const joinPrev = !startAt(li, 0);
+    const openEnd = canJoinPrev(all, li + 1) && !startAt(li + 1, 0);
+    out.push((joinPrev ? '' : '| ') + groups.map(g => g.join(' ')).join(' | ') + (openEnd ? '' : ' |'));
     const text = line.replace(/\[[^\]]+\]/g, '');
     if (text.trim()) out.push(text.trim());
   });
@@ -2938,24 +2961,24 @@ function fromBarText(text){
   const clean = tok => tok && tok !== '♪' && !/^\d+\/\d+$/.test(tok);
   const flush = () => {
     if (!pend) return;
-    out.push(pend.flat().map(c => '[' + c + ']').join('  '));
-    lineBars[out.length - 1] = pend.map(g => g.length);
+    out.push(pend.groups.flat().map(c => '[' + c + ']').join('  '));
+    lineBars[out.length - 1] = pend;
     pend = null;
   };
   (text || '').split('\n').forEach(raw => {
     const l = raw.trim();
-    if (l.startsWith('|')){
+    if (l.includes('|') && (l.startsWith('|') || l.endsWith('|'))){
       flush();
       const groups = l.split('|').map(s => s.trim()).filter(Boolean).map(g => g.split(/\s+/).filter(clean)).filter(g => g.length);
-      pend = groups.length ? groups : null;
+      pend = groups.length ? {groups, joinPrev: !l.startsWith('|'), openEnd: !l.endsWith('|')} : null;
       return;
     }
     if (l === ''){ flush(); out.push(''); return; }
     const hm = l.match(/^(.+?)\s*[:：]\s*$/);
     if (hm && (/^[\w .'+-]{1,32}$/.test(hm[1]) || /^[\u4e00-\u9fff]{1,6}$/.test(hm[1]))){ flush(); out.push('[' + hm[1].trim() + ']'); return; }
     if (pend){
-      out.push(placeChords(l, pend.flat()));
-      lineBars[out.length - 1] = pend.map(g => g.length);
+      out.push(placeChords(l, pend.groups.flat()));
+      lineBars[out.length - 1] = pend;
       pend = null;
       return;
     }
@@ -2963,24 +2986,28 @@ function fromBarText(text){
   });
   flush();
   const cnt = {};
-  lineBars.forEach(a => a && a.forEach(s => { cnt[s] = (cnt[s] || 0) + 1; }));
+  lineBars.forEach(o => o && o.groups.forEach((g, i) => {
+    if ((i === 0 && o.joinPrev) || (i === o.groups.length - 1 && o.openEnd)) return;
+    cnt[g.length] = (cnt[g.length] || 0) + 1;
+  }));
+  if (!lineBars.some(Boolean)) return {content: out.join('\n'), bars: null};
   const keys = Object.keys(cnt);
-  if (!keys.length) return {content: out.join('\n'), bars: null};
-  let n = Number(keys.sort((a, b) => cnt[b] - cnt[a] || a - b)[0]) || 2;
-  n = Math.max(1, Math.min(4, n));
+  let n = keys.length ? Number(keys.sort((a, b) => cnt[b] - cnt[a] || a - b)[0]) : 2;
+  n = Math.max(1, Math.min(4, n || 2));
   const set = {};
-  lineBars.forEach((a, li) => {
-    if (!a) return;
+  lineBars.forEach((o, li) => {
+    if (!o) return;
     const starts = new Set();
     let p = 0;
-    a.forEach(s => { starts.add(p); p += s; });
-    for (let ci = 1; ci < p; ci++){
+    o.groups.forEach((g, i) => { if (!(i === 0 && o.joinPrev)) starts.add(p); p += g.length; });
+    for (let ci = 0; ci < p; ci++){
       const actual = starts.has(ci), dflt = ci % n === 0;
       if (actual !== dflt) set[li + ':' + ci] = actual ? 1 : 0;
     }
   });
   return {content: out.join('\n'), bars: {n, set}};
 }
+
 function toDoc(s){
   const ver = v => ({artist: v.artist || '', singer: v.artist || '', key: v.key || '', tempo: v.tempo || '', bpm: Number(v.tempo) || null,
     content: v.content || '', bars: v.bars || null, barContent: toBarText(v.content, v.bars)});
