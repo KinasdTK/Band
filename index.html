@@ -309,6 +309,12 @@
   .bar-on .chord[data-qli]{outline:1px dashed var(--accent);outline-offset:1px;border-radius:4px;cursor:pointer}
   .bar-on #editBtn,.bar-on #qeBtn,.bar-on #lyricBtn,.bar-on [data-note-add],.bar-on [data-note-edit]{pointer-events:none;opacity:.35}
   .bar-on #barBtn{color:var(--accent);background:var(--accent-soft)}
+  .bar-only{display:none}
+  .bar-on .bar-only{display:flex}
+  .bar-on .transpose-pill,.bar-on #numBtn,.bar-on #lyricBtn{display:none}
+  .chord .arw{font-style:normal;margin-right:2px}
+  .chord .tsig{position:absolute;left:0;bottom:100%;font-size:11px;font-weight:700;font-style:normal;color:var(--muted);line-height:1;letter-spacing:0;white-space:nowrap}
+  .chord-line.hassig{padding-top:12px}
 </style>
 </head>
 <body>
@@ -318,7 +324,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.6</span>
+        <span class="version">v10.7</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -387,7 +393,7 @@
         <div class="bar-row"><span class="bar-lbl">Chords per bar</span>
           <div class="bar-seg" id="barSeg"><button type="button" data-n="0">Off</button><button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button><button type="button" data-n="4">4</button></div>
         </div>
-        <div class="bar-hint">Tap a chord to start a new bar there, or tap a bar line's chord again to remove it.</div>
+        <div class="bar-hint" id="barHint">Tap a chord to start a new bar there, or tap a bar line's chord again to remove it.</div>
       </div>
       <div id="lyrics" class="lyrics"></div>
     </div>
@@ -399,6 +405,8 @@
         <span class="val" id="transVal">0</span>
         <button id="transUp" aria-label="Transpose up">+</button>
       </div>
+      <button class="tool bar-only" id="sigBtn"><span class="ico">4/4</span>Time sig</button>
+      <button class="tool bar-only" id="arrBtn"><span class="ico">←</span>Special</button>
       <button class="tool" id="numBtn"><span class="ico">123</span>Numbers</button>
       <button class="tool" id="lyricBtn"><span class="ico">♪</span><span id="lyricLabel">Hide lyrics</span></button>
       <button class="tool" id="scrollBtn"><span class="ico">⤓</span><span id="scrollLabel">Next section</span></button>
@@ -443,9 +451,15 @@
             <input id="fKey" class="input" placeholder="e.g. G" autocomplete="off">
           </div>
         </div>
-        <div class="field">
-          <label class="label" for="fTempo">Tempo</label>
-          <input id="fTempo" class="input" type="number" inputmode="numeric" placeholder="BPM (optional)">
+        <div class="grid2">
+          <div class="field">
+            <label class="label" for="fTempo">Tempo</label>
+            <input id="fTempo" class="input" type="number" inputmode="numeric" placeholder="BPM (optional)">
+          </div>
+          <div class="field">
+            <label class="label" for="fTime">Time signature</label>
+            <input id="fTime" class="input" placeholder="e.g. 4/4" autocomplete="off" autocapitalize="off">
+          </div>
         </div>
         <div class="field">
           <label class="label" for="fLyrics">Lyrics</label>
@@ -717,6 +731,7 @@ function currentSong(){
     get artist(){ return v.artist; }, set artist(x){ v.artist = x; },
     get key(){ return v.key; }, set key(x){ v.key = x; },
     get tempo(){ return v.tempo; }, set tempo(x){ v.tempo = x; },
+    get timeSig(){ return v.timeSig; }, set timeSig(x){ v.timeSig = x; },
     get content(){ return v.content; }, set content(x){ v.content = x; },
     get bars(){ return v.bars; }, set bars(x){ v.bars = x; }
   };
@@ -743,9 +758,9 @@ function fillViewerHeader(){
     if (kv && kv !== keyList[keyList.length - 1]) keyList.push(kv);
   });
   $('#viewerKey').textContent = keyList.length ? (keyList.length > 1 ? 'Key ' : 'Key ') + keyList.join(' → ') : '';
-  $('#viewerTempo').textContent = s.tempo ? s.tempo + ' BPM' : '';
+  $('#viewerTempo').textContent = [s.tempo ? s.tempo + ' BPM' : '', s.timeSig || ''].filter(Boolean).join(' · ');
   $('#metaDot').style.display = keyList.length ? '' : 'none';
-  $('#tempoDot').style.display = s.tempo ? '' : 'none';
+  $('#tempoDot').style.display = (s.tempo || s.timeSig) ? '' : 'none';
   const base = baseSong();
   const n = base && base.versions ? base.versions.length + 1 : 1;
   const sel = $('#verSelect');
@@ -924,8 +939,9 @@ function renderLyrics(){
       regex.lastIndex = nextMatch;
     }
     if (last < line.length) parts.push({chord:'', text:line.slice(last)});
+    const lineSig = parts.some(p => p.chord && hasSigAt(li, p.ci));
     if (hideLyrics){
-      const toks = parts.filter(p => p.chord && p.chord !== '-').map(p => `<span class="chord-token"><span class="chord${barCls(li, p.ci, qci)}" data-qli="${li}" data-qci="${p.ci}">${esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span></span>`);
+      const toks = parts.filter(p => p.chord && p.chord !== '-').map(p => `<span class="chord-token"><span class="chord${barCls(li, p.ci, qci)}" data-qli="${li}" data-qci="${p.ci}">${decoHtml(li, p.ci)}${esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span></span>`);
       if (!toks.length) return;
       if (pendingLi === null) pendingLi = li;
       pending.push(...toks);
@@ -933,12 +949,12 @@ function renderLyrics(){
       return;
     }
     if (parts.some(p => p.chord) && parts.every(p => !p.text.trim())){
-      const cells = parts.filter(p => p.chord).map(p => `<span class="chord-token"><span class="chord has${barCls(li, p.ci, qci)}" data-qli="${li}" data-qci="${p.ci}">${p.chord === '-' ? '&nbsp;' : esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span></span>`).join('');
-      out.push(`<div class="chord-line inst">${cells}</div>`);
+      const cells = parts.filter(p => p.chord).map(p => `<span class="chord-token"><span class="chord has${barCls(li, p.ci, qci)}" data-qli="${li}" data-qci="${p.ci}">${decoHtml(li, p.ci)}${p.chord === '-' ? '&nbsp;' : esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span></span>`).join('');
+      out.push(`<div class="chord-line inst${lineSig ? ' hassig' : ''}">${cells}</div>`);
       return;
     }
-    const html = parts.map(p => `<span class="chord-token">${p.chord ? `<span class="chord has${barCls(li, p.ci, qci)}" data-qli="${li}" data-qci="${p.ci}">${p.chord === '-' ? '&nbsp;' : esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span>` : '<span class="chord">&nbsp;</span>'}<span class="lyric">${esc(p.text)}</span></span>`).join('');
-    out.push(`<div class="chord-line">${html}</div>`);
+    const html = parts.map(p => `<span class="chord-token">${p.chord ? `<span class="chord has${barCls(li, p.ci, qci)}" data-qli="${li}" data-qci="${p.ci}">${decoHtml(li, p.ci)}${p.chord === '-' ? '&nbsp;' : esc(numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span>` : '<span class="chord">&nbsp;</span>'}<span class="lyric">${esc(p.text)}</span></span>`).join('');
+    out.push(`<div class="chord-line${lineSig ? ' hassig' : ''}">${html}</div>`);
   };
   content.split('\n').forEach((line, li) => {
     const n = out.length;
@@ -1133,6 +1149,7 @@ function openEditor(isNew, opts){
     artist: song ? (song.artist || '') : '',
     key: song ? (song.key || '') : '',
     tempo: song ? (song.tempo || '') : '',
+    timeSig: song ? (song.timeSig || '') : '',
     lyrics: useRows ? probe.lyrics : parsed.lyrics,
     originalLyrics: useRows ? probe.lyrics : parsed.lyrics,
     chordMap: useRows ? probe.chordMap : parsed.chordMap,
@@ -1153,6 +1170,7 @@ function openEditor(isNew, opts){
   $('#fArtist').value = draft.artist;
   $('#fKey').value = draft.key;
   $('#fTempo').value = draft.tempo;
+  $('#fTime').value = draft.timeSig || '';
   $('#fLyrics').value = draft.lyrics;
   $('#deleteBtn').classList.toggle('hidden', isNew);
   draftStep = 0;
@@ -1167,6 +1185,7 @@ function collectDetails(){
   draft.artist = $('#fArtist').value.trim();
   draft.key = $('#fKey').value.trim();
   draft.tempo = $('#fTempo').value.trim();
+  draft.timeSig = $('#fTime').value.trim();
   draft.lyrics = $('#fLyrics').value;
 }
 
@@ -1240,6 +1259,7 @@ function goStep(n, opts){
     $('#fArtist').value = draft.artist;
     $('#fKey').value = draft.key;
     $('#fTempo').value = draft.tempo;
+    $('#fTime').value = draft.timeSig || '';
     $('#fLyrics').value = draft.lyrics;
   }
   if (n > 1){
@@ -2021,20 +2041,26 @@ function buildChordPro(){
 
 function remapBars(target, oldC, newC){
   const b = target.bars;
-  if (!b || !b.set || !Object.keys(b.set).length || oldC === newC) return;
+  if (!b || oldC === newC) return;
+  const names = ['set', 'sig', 'arr'].filter(m => b[m] && Object.keys(b[m]).length);
+  if (!names.length) return;
   const ol = (oldC || '').split('\n'), nl = (newC || '').split('\n');
   const {map, exact} = mapLinesByDiff(ol, nl);
   const cnt = l => (l.match(/\[[^\]]+\]/g) || []).length;
-  const set = {};
-  Object.keys(b.set).forEach(k => {
-    const [li, ci] = k.split(':').map(Number);
-    if (!map.has(li)) return;
-    const nj = map.get(li);
-    if (!exact.has(li) && cnt(ol[li]) !== cnt(nl[nj])) return;
-    if (ci >= cnt(nl[nj])) return;
-    set[nj + ':' + ci] = b.set[k];
+  const nb = Object.assign({}, b);
+  names.forEach(m => {
+    const o = {};
+    Object.keys(b[m]).forEach(k => {
+      const [li, ci] = k.split(':').map(Number);
+      if (!map.has(li)) return;
+      const nj = map.get(li);
+      if (!exact.has(li) && cnt(ol[li]) !== cnt(nl[nj])) return;
+      if (ci >= cnt(nl[nj])) return;
+      o[nj + ':' + ci] = b[m][k];
+    });
+    nb[m] = o;
   });
-  target.bars = {n: b.n, set};
+  target.bars = nb;
 }
 function saveDraftData(){
   collectDetails();
@@ -2044,6 +2070,7 @@ function saveDraftData(){
     artist: draft.artist,
     key: draft.key,
     tempo: draft.tempo,
+    timeSig: draft.timeSig || '',
     content: buildChordPro()
   };
   if (currentId){
@@ -2052,7 +2079,7 @@ function saveDraftData(){
       if (curVer && song.versions && song.versions[curVer - 1]){
         const v = song.versions[curVer - 1];
         const oldC = v.content;
-        v.artist = data.artist; v.key = data.key; v.tempo = data.tempo; v.content = data.content;
+        v.artist = data.artist; v.key = data.key; v.tempo = data.tempo; v.timeSig = data.timeSig; v.content = data.content;
         song.title = data.title;
         remapBars(v, oldC, data.content);
       } else { const oldC = song.content; Object.assign(song, data); remapBars(song, oldC, data.content); }
@@ -2150,7 +2177,9 @@ function exportSongs(){
   toast('Backup exported');
 }
 function cleanBars(o){
-  return o && o.bars && Number(o.bars.n) > 0 ? {bars: {n: Number(o.bars.n), set: (o.bars.set && typeof o.bars.set === 'object') ? o.bars.set : {}}} : {};
+  if (!(o && o.bars && Number(o.bars.n) > 0)) return {};
+  const m = x => (x && typeof x === 'object') ? x : {};
+  return {bars: {n: Number(o.bars.n), set: m(o.bars.set), sig: m(o.bars.sig), arr: m(o.bars.arr)}};
 }
 function importSongs(file){
   const reader = new FileReader();
@@ -2158,7 +2187,7 @@ function importSongs(file){
     try {
       const data = JSON.parse(reader.result);
       if (!Array.isArray(data)) throw new Error();
-      const incoming = data.filter(s => s && s.title).map(s => ({id:s.id || uid(), title:s.title, artist:s.artist || '', key:s.key || '', tempo:s.tempo || '', content:s.content || '', favorite:!!s.favorite, ...cleanBars(s), ...(s.meta && typeof s.meta === 'object' ? {meta: s.meta} : {}), ...(Array.isArray(s.versions) && s.versions.length ? {versions: s.versions.map(v => ({artist:v.artist || '', key:v.key || '', tempo:v.tempo || '', content:v.content || '', ...cleanBars(v)}))} : {})}));
+      const incoming = data.filter(s => s && s.title).map(s => ({id:s.id || uid(), title:s.title, artist:s.artist || '', key:s.key || '', tempo:s.tempo || '', timeSig:s.timeSig || '', content:s.content || '', favorite:!!s.favorite, ...cleanBars(s), ...(s.meta && typeof s.meta === 'object' ? {meta: s.meta} : {}), ...(Array.isArray(s.versions) && s.versions.length ? {versions: s.versions.map(v => ({artist:v.artist || '', key:v.key || '', tempo:v.tempo || '', timeSig:v.timeSig || '', content:v.content || '', ...cleanBars(v)}))} : {})}));
       if (!confirm('Import ' + incoming.length + ' songs? Your existing songs will be kept.')) return;
       let added = 0, skipped = 0;
       incoming.forEach(s => {
@@ -2502,6 +2531,19 @@ function isBarStart(li, ci){
   if (b.set && Object.prototype.hasOwnProperty.call(b.set, k)) return b.set[k] === 1;
   return ci % b.n === 0;
 }
+function decoHtml(li, ci){
+  const s = currentSong(), b = s && s.bars;
+  if (!b || !b.n) return '';
+  const k = li + ':' + ci;
+  let h = '';
+  if (b.sig && b.sig[k] && isBarStart(li, ci)) h += '<i class="tsig">' + esc(b.sig[k]) + '</i>';
+  if (b.arr && b.arr[k]) h += '<i class="arw">←</i>';
+  return h;
+}
+function hasSigAt(li, ci){
+  const s = currentSong(), b = s && s.bars;
+  return !!(b && b.n && b.sig && b.sig[li + ':' + ci] && isBarStart(li, ci));
+}
 function barCls(li, ci, n){
   const s = currentSong(), b = s && s.bars;
   if (!b || !b.n) return '';
@@ -2517,7 +2559,18 @@ function syncBarSeg(){
   const s = currentSong(), n = (s && s.bars && s.bars.n) || 0;
   $$('#barSeg button').forEach(b => b.classList.toggle('on', Number(b.dataset.n) === n));
 }
+let barTool = null;
+const BAR_HINTS = {none: 'Tap a chord to start a new bar there, or tap a bar line\'s chord again to remove it.', sig: 'Tap the first chord of a bar, then type its time signature.', arr: 'Tap a chord to put a ← in front of it. Tap it again to remove the ←.'};
+function setBarTool(x){
+  barTool = (x && barTool !== x) ? x : null;
+  $('#sigBtn').classList.toggle('active', barTool === 'sig');
+  $('#arrBtn').classList.toggle('active', barTool === 'arr');
+  $('#barHint').textContent = BAR_HINTS[barTool || 'none'];
+}
+$('#sigBtn').onclick = () => setBarTool('sig');
+$('#arrBtn').onclick = () => setBarTool('arr');
 function exitBarMode(){
+  setBarTool(null);
   barMode = false;
   $('#screen-viewer').classList.remove('bar-on');
   $('#barPanel').classList.add('hidden');
@@ -2527,7 +2580,7 @@ $('#barBtn').onclick = () => {
   if (typeof exitQuickEdit === 'function') exitQuickEdit();
   const s = currentSong();
   if (!s) return;
-  if (!s.bars || !s.bars.n){ s.bars = {n: 2, set: (s.bars && s.bars.set) || {}}; save(); renderLyrics(); }
+  if (!s.bars || !s.bars.n){ s.bars = Object.assign({set: {}}, s.bars, {n: 2}); save(); renderLyrics(); }
   barMode = true;
   $('#screen-viewer').classList.add('bar-on');
   $('#barPanel').classList.remove('hidden');
@@ -2536,7 +2589,7 @@ $('#barBtn').onclick = () => {
 $$('#barSeg button').forEach(b => b.onclick = () => {
   const s = currentSong();
   if (!s) return;
-  s.bars = {n: Number(b.dataset.n), set: (s.bars && s.bars.set) || {}};
+  s.bars = Object.assign({set: {}}, s.bars, {n: Number(b.dataset.n)});
   save(); syncBarSeg(); renderLyrics();
 });
 $('#lyrics').addEventListener('click', e => {
@@ -2546,12 +2599,33 @@ $('#lyrics').addEventListener('click', e => {
   const s = currentSong();
   if (!s || !s.bars || !s.bars.n){ toast('Choose chords per bar first'); return; }
   const li = Number(el.dataset.qli), ci = Number(el.dataset.qci);
+  const tk = li + ':' + ci;
+  if (barTool === 'sig'){
+    if (!isBarStart(li, ci)){ toast('Pick the first chord of a bar'); return; }
+    const cur = (s.bars.sig || {})[tk] || '';
+    const v = prompt('Time signature for this bar (e.g. 2/4). Leave empty to remove it.', cur);
+    if (v === null){ setBarTool(null); return; }
+    const val = v.trim();
+    if (val && !/^\d{1,2}\/\d{1,2}$/.test(val)){ toast('Use a format like 2/4'); return; }
+    const sig = Object.assign({}, s.bars.sig);
+    if (val) sig[tk] = val; else delete sig[tk];
+    s.bars = Object.assign({}, s.bars, {sig});
+    save(); renderLyrics(); setBarTool(null);
+    return;
+  }
+  if (barTool === 'arr'){
+    const arr = Object.assign({}, s.bars.arr);
+    if (arr[tk]) delete arr[tk]; else arr[tk] = 1;
+    s.bars = Object.assign({}, s.bars, {arr});
+    save(); renderLyrics(); setBarTool(null);
+    return;
+  }
   if (ci === 0 && !canJoinPrev(barLinesOf(s.content), li)){ toast('No chord line above to join'); return; }
   const cur = isBarStart(li, ci), dflt = ci % s.bars.n === 0;
   const set = Object.assign({}, s.bars.set || {});
   const key = li + ':' + ci;
   if (!cur === dflt) delete set[key]; else set[key] = cur ? 0 : 1;
-  s.bars = {n: s.bars.n, set};
+  s.bars = Object.assign({}, s.bars, {set});
   save(); renderLyrics();
 });
 let qeActive = false;
@@ -2562,7 +2636,10 @@ function exitQuickEdit(){
 }
 function startQuickEdit(el){
   if (el.querySelector('.qe-input')) return;
-  const original = el.textContent.replace(/\u00a0/g, '').trim();
+  const decos = [...el.querySelectorAll('.arw,.tsig')].map(n => n.outerHTML).join('');
+  const plain = el.cloneNode(true);
+  plain.querySelectorAll('.arw,.tsig').forEach(n => n.remove());
+  const original = plain.textContent.replace(/\u00a0/g, '').trim();
   const shown = original === '-' ? '' : original;
   const w = Math.max(el.offsetWidth, 56), h = el.offsetHeight;
   const input = document.createElement('input');
@@ -2578,7 +2655,7 @@ function startQuickEdit(el){
   el.appendChild(input);
   let finished = false;
   const clean = () => input.value.replace(/[\[\]\n]/g, '').trim();
-  const restore = () => { el.textContent = original || '\u00a0'; };
+  const restore = () => { el.innerHTML = decos + esc(original || '\u00a0'); };
   const cancel = () => { if (finished) return; finished = true; restore(); };
   const li = Number(el.dataset.qli), ci = Number(el.dataset.qci);
   input.addEventListener('keydown', e => {
@@ -2599,7 +2676,7 @@ function startQuickEdit(el){
     const val = clean();
     if (!val || val === shown){ restore(); return; }
     writeQuickEdit(li, ci, val);
-    el.textContent = val;
+    el.innerHTML = decos + esc(val);
     toast('Chord updated');
   });
   input.focus();
@@ -2708,6 +2785,7 @@ $('#fArtist').addEventListener('input', () => { if (draft) draft.artist = $('#fA
 $('#fKey').addEventListener('change', onKeyFieldChange);
 $('#fKey').addEventListener('input', () => { if (draft) draft.key = $('#fKey').value.trim(); });
 $('#fTempo').addEventListener('input', () => { if (draft) draft.tempo = $('#fTempo').value.trim(); });
+$('#fTime').addEventListener('input', () => { if (draft) draft.timeSig = $('#fTime').value.trim(); });
 $('#fLyrics').addEventListener('input', () => {
   if (!draft) return;
   draft.lyrics = $('#fLyrics').value;
@@ -2906,7 +2984,7 @@ const DEFAULT_SYNC = {project: 'band-742c4', apiKey: 'AIzaSyDRf5mb4wgZA7BY3lNCmD
 const SYNC_CFG_KEY = 'bandbook.sync.cfg', SYNC_SHADOW_KEY = 'bandbook.sync.shadow';
 const FB_BASE = 'https://www.gstatic.com/firebasejs/10.14.1/';
 const SEED_IDS = new Set(seed.map(s => s.id));
-const DOC_EXCLUDE = new Set(['id','title','artist','singer','key','tempo','bpm','content','barContent','bars','versions','favorite','created','updated','updatedBy','deleted','schema','src','meta','image','pdfGuitar','pdfBass','pdfDrum','stems','stemOffset','timeSigDisplay']);
+const DOC_EXCLUDE = new Set(['id','title','artist','singer','key','tempo','bpm','content','barContent','bars','timeSig','versions','favorite','created','updated','updatedBy','deleted','schema','src','meta','image','pdfGuitar','pdfBass','pdfDrum','stems','stemOffset','timeSigDisplay']);
 
 function placeChords(l, chords){
   const k = chords.length;
@@ -2946,10 +3024,11 @@ function toBarText(content, bars){
     const chords = [...line.matchAll(/\[([^\]]+)\]/g)].map(m => m[1].trim().replace(/\s+/g, ' '));
     if (!chords.length){ out.push(line); return; }
     const groups = [];
-    chords.forEach((c, ci) => { if (startAt(li, ci) || !groups.length) groups.push([c]); else groups[groups.length - 1].push(c); });
+    chords.forEach((c, ci) => { if (startAt(li, ci) || !groups.length) groups.push({c: [c], ci}); else groups[groups.length - 1].c.push(c); });
     const joinPrev = !startAt(li, 0);
     const openEnd = canJoinPrev(all, li + 1) && !startAt(li + 1, 0);
-    out.push((joinPrev ? '' : '| ') + groups.map(g => g.join(' ')).join(' | ') + (openEnd ? '' : ' |'));
+    const gtxt = g => g.c.join(' ') + ((B.sig && B.sig[li + ':' + g.ci] && startAt(li, g.ci)) ? ' ' + B.sig[li + ':' + g.ci] : '');
+    out.push((joinPrev ? '' : '| ') + groups.map(gtxt).join(' | ') + (openEnd ? '' : ' |'));
     const text = line.replace(/\[[^\]]+\]/g, '');
     if (text.trim()) out.push(text.trim());
   });
@@ -2969,8 +3048,12 @@ function fromBarText(text){
     const l = raw.trim();
     if (l.includes('|') && (l.startsWith('|') || l.endsWith('|'))){
       flush();
-      const groups = l.split('|').map(s => s.trim()).filter(Boolean).map(g => g.split(/\s+/).filter(clean)).filter(g => g.length);
-      pend = groups.length ? {groups, joinPrev: !l.startsWith('|'), openEnd: !l.endsWith('|')} : null;
+      const groups = [], sigs = [];
+      l.split('|').map(s => s.trim()).filter(Boolean).forEach(g => {
+        const toks = g.split(/\s+/), ch = toks.filter(clean);
+        if (ch.length){ groups.push(ch); sigs.push(toks.find(x => /^\d+\/\d+$/.test(x)) || ''); }
+      });
+      pend = groups.length ? {groups, sigs, joinPrev: !l.startsWith('|'), openEnd: !l.endsWith('|')} : null;
       return;
     }
     if (l === ''){ flush(); out.push(''); return; }
@@ -2994,26 +3077,29 @@ function fromBarText(text){
   const keys = Object.keys(cnt);
   let n = keys.length ? Number(keys.sort((a, b) => cnt[b] - cnt[a] || a - b)[0]) : 2;
   n = Math.max(1, Math.min(4, n || 2));
-  const set = {};
+  const set = {}, sig = {};
   lineBars.forEach((o, li) => {
     if (!o) return;
     const starts = new Set();
     let p = 0;
-    o.groups.forEach((g, i) => { if (!(i === 0 && o.joinPrev)) starts.add(p); p += g.length; });
+    o.groups.forEach((g, i) => {
+      if (!(i === 0 && o.joinPrev)){ starts.add(p); if (o.sigs[i]) sig[li + ':' + p] = o.sigs[i]; }
+      p += g.length;
+    });
     for (let ci = 0; ci < p; ci++){
       const actual = starts.has(ci), dflt = ci % n === 0;
       if (actual !== dflt) set[li + ':' + ci] = actual ? 1 : 0;
     }
   });
-  return {content: out.join('\n'), bars: {n, set}};
+  return {content: out.join('\n'), bars: {n, set, sig}};
 }
 
 function toDoc(s){
-  const ver = v => ({artist: v.artist || '', singer: v.artist || '', key: v.key || '', tempo: v.tempo || '', bpm: Number(v.tempo) || null,
+  const ver = v => ({artist: v.artist || '', singer: v.artist || '', key: v.key || '', tempo: v.tempo || '', timeSig: v.timeSig || '', bpm: Number(v.tempo) || null,
     content: v.content || '', bars: v.bars || null, barContent: toBarText(v.content, v.bars)});
   const d = Object.assign({
     id: s.id, title: s.title || '', artist: s.artist || '', singer: s.artist || '', key: s.key || '', tempo: s.tempo || '',
-    bpm: Number(s.tempo) || null, content: s.content || '', bars: s.bars || null, barContent: toBarText(s.content, s.bars),
+    bpm: Number(s.tempo) || null, timeSig: s.timeSig || '', content: s.content || '', bars: s.bars || null, barContent: toBarText(s.content, s.bars),
     versions: (s.versions || []).map(ver)
   }, s.meta || {}, {created: s.created || s.updated || Date.now(), updated: s.updated || Date.now(), updatedBy: s.updatedBy || '', deleted: false, schema: 1, src: 'bandbook'});
   return JSON.parse(JSON.stringify(d));
@@ -3023,11 +3109,11 @@ function fromDoc(r){
   const mk = o => {
     if (his){
       const c = fromBarText(o.barContent != null ? o.barContent : o.content);
-      const x = {artist: o.singer || o.artist || '', key: o.key || '', tempo: o.bpm ? String(o.bpm) : (o.tempo ? String(o.tempo) : ''), content: c.content};
+      const x = {artist: o.singer || o.artist || '', key: o.key || '', tempo: o.bpm ? String(o.bpm) : (o.tempo ? String(o.tempo) : ''), timeSig: o.timeSig || '', content: c.content};
       if (c.bars) x.bars = c.bars;
       return x;
     }
-    const x = {artist: o.artist || o.singer || '', key: o.key || '', tempo: (o.tempo !== undefined && o.tempo !== null && o.tempo !== '') ? String(o.tempo) : (o.bpm ? String(o.bpm) : ''), content: o.content || ''};
+    const x = {artist: o.artist || o.singer || '', key: o.key || '', tempo: (o.tempo !== undefined && o.tempo !== null && o.tempo !== '') ? String(o.tempo) : (o.bpm ? String(o.bpm) : ''), timeSig: o.timeSig || '', content: o.content || ''};
     if (o.bars) x.bars = o.bars;
     return x;
   };
