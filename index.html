@@ -328,7 +328,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.22</span>
+        <span class="version">v10.23</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -2458,7 +2458,7 @@ function setCpCollapsed(c){
   $('#cpToggle').setAttribute('aria-expanded', c ? 'false' : 'true');
   try { localStorage.setItem('bandbook.cpcollapsed', c ? '1' : '0'); } catch(e){}
 }
-$('#cpToggle').onclick = () => { wakeAudio(); setCpCollapsed(!$('#cpBox').classList.contains('collapsed')); };
+$('#cpToggle').onclick = () => setCpCollapsed(!$('#cpBox').classList.contains('collapsed'));
 if (localStorage.getItem('bandbook.cpcollapsed') === '1') setCpCollapsed(true);
 [['#cpVolDown', -1], ['#cpVolUp', 1]].forEach(([sel, d]) => {
   const b = $(sel); let last = 0;
@@ -2845,7 +2845,7 @@ function setPianoCollapsed(c){
   $('#pianoToggle').setAttribute('aria-expanded', c ? 'false' : 'true');
   try { localStorage.setItem('bandbook.pianocollapsed', c ? '1' : '0'); } catch(e){}
 }
-$('#pianoToggle').onclick = () => { wakeAudio(); setPianoCollapsed(!$('#pianoToggle').closest('.insert-section-box').classList.contains('collapsed')); };
+$('#pianoToggle').onclick = () => setPianoCollapsed(!$('#pianoToggle').closest('.insert-section-box').classList.contains('collapsed'));
 if (localStorage.getItem('bandbook.pianocollapsed') === '1') setPianoCollapsed(true);
 $('#favFilterBtn').onclick = () => {
   favOnly = !favOnly;
@@ -3028,28 +3028,15 @@ const PIANO_NOTES = [
 const BLACK_POS = {1:1,3:2,6:4,8:5,10:6};
 let pianoOctave = 4, audioCtx = null, pianoComp = null;
 let pianoVolume = Math.min(10, Math.max(1, Number(localStorage.getItem('bandbook.pianovol')) || 6));
-let audioStale = false;
-try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch(e){}
-document.addEventListener('visibilitychange', () => { if (document.hidden) audioStale = true; });
-window.addEventListener('pagehide', () => { audioStale = true; });
-function wakeAudio(){
+function playNote(semi){
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
-  if (audioCtx && (audioStale || audioCtx.state === 'interrupted' || audioCtx.state === 'closed')){
-    try { audioCtx.close(); } catch(e){}
-    audioCtx = null; pianoComp = null;
-  }
   if (!audioCtx){
     audioCtx = new AC();
     pianoComp = audioCtx.createDynamicsCompressor();
     pianoComp.connect(audioCtx.destination);
   }
-  audioStale = false;
-  if (audioCtx.state !== 'running') { try { audioCtx.resume(); } catch(e){} }
-}
-function playNote(semi){
-  wakeAudio();
-  if (!audioCtx) return;
+  if (audioCtx.state === 'suspended') audioCtx.resume();
   const midi = 12 * (pianoOctave + 1) + semi;
   const freq = 440 * Math.pow(2, (midi - 69) / 12);
   const now = audioCtx.currentTime;
@@ -3129,7 +3116,7 @@ setupPiano($('#pianoPanel3'));
 
 updateOctave();
 updateVolume();
-$('#pianoBtn').onclick = () => { wakeAudio(); $('#pianoPanel').classList.toggle('open'); $('#pianoBtn').classList.toggle('on'); };
+$('#pianoBtn').onclick = () => { $('#pianoPanel').classList.toggle('open'); $('#pianoBtn').classList.toggle('on'); };
 
 renderLibrary();
 
