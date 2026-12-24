@@ -319,6 +319,10 @@
   .chord .sub.sbs::before{content:'';position:absolute;left:-6px;top:50%;width:2px;height:.8em;transform:translateY(-50%);background:var(--muted);border-radius:1px}
   .qe-on .chord[data-qli]{touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
   .step-sticky .step-track{position:sticky;top:calc(var(--tb-h,56px) - 1px);z-index:15;background:var(--bg);padding:8px 0 8px;margin:0 0 8px}
+  .cp-tools{display:flex;gap:8px;margin:0 0 10px}
+  .cp-tools button{flex:0 0 auto;height:34px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--text,inherit);font:inherit;font-size:13px;font-weight:700}
+  .cp-tools button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .cp-tools button.hidden{display:none}
 </style>
 </head>
 <body>
@@ -328,7 +332,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.23</span>
+        <span class="version">v10.24</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -544,6 +548,7 @@
               <div class="cp-key"><button type="button" id="cpOctDown" aria-label="Octave down">−</button><span class="oct-label">Octave 4</span><button type="button" id="cpOctUp" aria-label="Octave up">+</button></div>
               <div class="cp-key"><button type="button" id="cpVolDown" aria-label="Volume down">−</button><span class="vol-label">Vol 6</span><button type="button" id="cpVolUp" aria-label="Volume up">+</button></div>
             </div>
+            <div class="cp-tools"><button type="button" id="cpInput" class="cp-tog" aria-pressed="false">Input</button><button type="button" id="cpNext" class="cp-tog hidden">Next →</button></div>
             <div class="cp-grid" id="cpGrid"></div>
           </div>
         </div>
@@ -2420,7 +2425,33 @@ let cpRoot = 0, cp7 = localStorage.getItem('bandbook.cp7') === '1';
 const CP_STEPS = [0,2,4,5,7,9];
 const CP_FLAT_ROOTS = [1,3,5,8,10];
 function cpNames(){ return CP_FLAT_ROOTS.includes(cpRoot) ? FLATS : SHARPS; }
+let cpInputOn = false;
+function cpSetInput(on){
+  cpInputOn = on;
+  $('#cpInput').classList.toggle('on', on);
+  $('#cpInput').setAttribute('aria-pressed', on ? 'true' : 'false');
+  $('#cpNext').classList.toggle('hidden', !on);
+}
+function cpFillChord(name){
+  const el = adjInput(lastFocus);
+  if (!el){ toast('Tap a chord box first'); return; }
+  el.value = name;
+  el.dispatchEvent(new Event('input', {bubbles: true}));
+}
+function cpNextBox(){
+  const box = $('#entryLyrics');
+  const inputs = [...box.querySelectorAll('.chord-input')];
+  const cur = adjInput(lastFocus);
+  const i = cur ? inputs.indexOf(cur) : -1;
+  const nx = inputs[i + 1];
+  if (!nx){ toast(cur ? 'No more chord boxes' : 'Tap a chord box first'); return; }
+  nx.focus({preventScroll: true});
+  const br = box.getBoundingClientRect(), r = nx.getBoundingClientRect();
+  if (r.bottom > br.bottom - 8) box.scrollTop += r.bottom - br.bottom + 40;
+  else if (r.top < br.top + 8) box.scrollTop -= br.top - r.top + 40;
+}
 function cpInitKey(){
+  cpSetInput(false);
   const tonic = tonicOf((draft && draft.key) || 'C');
   cpRoot = tonic && NOTE_INDEX[tonic] !== undefined ? NOTE_INDEX[tonic] : 0;
   cpRender();
@@ -2446,6 +2477,7 @@ function cpRender(){
       b.addEventListener('pointerdown', e => {
         e.preventDefault();
         b.classList.add('down');
+        if (cpInputOn) cpFillChord(b.textContent);
         (cp7 ? (minor ? [0, 3, 7, 10] : (dom ? [0, 4, 7, 10] : [0, 4, 7, 11])) : [0, minor ? 3 : 4, 7]).forEach(iv => playNote(r + iv));
       });
       ['pointerup','pointerleave','pointercancel'].forEach(ev => b.addEventListener(ev, () => b.classList.remove('down')));
@@ -2472,6 +2504,10 @@ if (localStorage.getItem('bandbook.cpcollapsed') === '1') setCpCollapsed(true);
   b.addEventListener('pointerdown', e => { e.preventDefault(); go(); });
   b.addEventListener('click', e => { if (e.detail === 0 && !window.__synth) go(); });
 });
+$('#cpInput').addEventListener('pointerdown', e => { e.preventDefault(); cpSetInput(!cpInputOn); });
+$('#cpInput').addEventListener('click', e => { if (e.detail === 0 && !window.__synth) cpSetInput(!cpInputOn); });
+$('#cpNext').addEventListener('pointerdown', e => { e.preventDefault(); cpNextBox(); });
+$('#cpNext').addEventListener('click', e => { if (e.detail === 0 && !window.__synth) cpNextBox(); });
 window.addEventListener('orientationchange', () => setTimeout(cpRender, 300));
 window.addEventListener('resize', () => { clearTimeout(window.__cpT); window.__cpT = setTimeout(cpRender, 200); });
 setTimeout(() => { updateVolume(); updateOctave(); }, 0);
