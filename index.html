@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f7f5f0">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>Band Book</title>
+<title>44band</title>
 <style>
   :root{
     --bg:#f7f5f0; --surface:#ffffff; --surface2:#efede7;
@@ -320,8 +320,8 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.1</span>
-        <h1>Band Book</h1>
+        <span class="version">v10.2</span>
+        <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
       <button class="icon-btn" id="menuBtn" aria-label="Menu">⋯</button>
@@ -581,7 +581,7 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<div id="rotateMsg">Please turn your phone upright.<br>Band Book works in portrait only.</div>
+<div id="rotateMsg">Please turn your phone upright.<br>44band works in portrait only.</div>
 
 <script>
 const STORE_KEY = 'bandbook.songs.v1';
@@ -2144,7 +2144,7 @@ function exportSongs(){
   const blob = new Blob([JSON.stringify(songs, null, 2)], {type:'application/json'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'band-book-' + new Date().toISOString().slice(0,10) + '.json';
+  a.download = '44band-' + new Date().toISOString().slice(0,10) + '.json';
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   closeMenu();
@@ -2749,7 +2749,7 @@ $('#selExport').onclick = () => {
   const blob = new Blob([JSON.stringify(chosen, null, 2)], {type:'application/json'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'band-book-selected-' + new Date().toISOString().slice(0,10) + '.json';
+  a.download = '44band-selected-' + new Date().toISOString().slice(0,10) + '.json';
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   toast(chosen.length + ' song' + (chosen.length > 1 ? 's' : '') + ' exported');
@@ -2883,6 +2883,7 @@ $('#pianoBtn').onclick = () => { $('#pianoPanel').classList.toggle('open'); $('#
 renderLibrary();
 
 // ===== Cloud sync (Firebase Firestore) =====
+const DEFAULT_SYNC = {project: 'band-742c4', apiKey: 'AIzaSyDRf5mb4wgZA7BY3lNCmDEPcBK6UwO0RRs', band: 'band'};
 const SYNC_CFG_KEY = 'bandbook.sync.cfg', SYNC_SHADOW_KEY = 'bandbook.sync.shadow';
 const FB_BASE = 'https://www.gstatic.com/firebasejs/10.14.1/';
 const SEED_IDS = new Set(seed.map(s => s.id));
@@ -3171,11 +3172,13 @@ $('#syncConnectBtn').onclick = () => {
   localStorage.setItem('bandbook.sync.name', device);
   const cfg = {project: parts[0], apiKey: parts[1], band: parts[2] || 'band', device, joined: false};
   localStorage.setItem(SYNC_CFG_KEY, JSON.stringify(cfg));
+  localStorage.removeItem('bandbook.sync.off');
   syncStart(cfg);
 };
 $('#syncOffBtn').onclick = () => {
   if (!confirm('Disconnect cloud sync? Songs stay on this device.')) return;
   syncStop(false);
+  localStorage.setItem('bandbook.sync.off', '1');
   syncStatus('off');
 };
 $('#syncCopyBtn').onclick = async () => {
@@ -3185,7 +3188,13 @@ $('#syncCopyBtn').onclick = async () => {
 window.addEventListener('online', () => { if (sync.cfg && !sync.db) syncStart(sync.cfg); });
 (function(){
   try {
-    const cfg = JSON.parse(localStorage.getItem(SYNC_CFG_KEY) || 'null');
+    let cfg = JSON.parse(localStorage.getItem(SYNC_CFG_KEY) || 'null');
+    if (!cfg && localStorage.getItem('bandbook.sync.off') !== '1'){
+      let name = localStorage.getItem('bandbook.sync.name') || '';
+      if (!name){ name = (prompt('Your name (shown to bandmates when you edit a song):') || '').trim() || 'Member'; localStorage.setItem('bandbook.sync.name', name); }
+      cfg = Object.assign({device: name, joined: false}, DEFAULT_SYNC);
+      localStorage.setItem(SYNC_CFG_KEY, JSON.stringify(cfg));
+    }
     if (cfg && cfg.project && cfg.apiKey && cfg.band) syncStart(cfg); else syncStatus('off');
   } catch(e){ syncStatus('off'); }
 })();
