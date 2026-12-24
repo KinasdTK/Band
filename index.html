@@ -328,7 +328,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.20</span>
+        <span class="version">v10.22</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -952,7 +952,7 @@ function renderLyrics(){
     if (last < line.length) parts.push({chord:'', text:line.slice(last)});
     const lineSig = parts.some(p => p.chord && hasSigAt(li, p.ci));
     if (hideLyrics){
-      const toks = parts.filter(p => p.chord && p.chord !== '-').map(p => `<span class="chord-token"><span class="chord${barCls(li, p.ci, qci)}" data-qli="${li}" data-qci="${p.ci}">${decoHtml(li, p.ci)}${chordInner(li, p.ci, numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span></span>`);
+      const toks = parts.filter(p => p.chord && p.chord !== '-').map(p => `<span class="chord-token"><span class="chord${barCls(li, p.ci, qci)}" data-qli="${li}" data-qci="${p.ci}">${decoHtml(li, p.ci)}${chordInner(li, p.ci, numberMode ? chordToNumber(dc(p.chord), vKey) : dc(p.chord))}</span></span>`);
       if (!toks.length) return;
       if (pendingLi === null) pendingLi = li;
       pending.push(...toks);
@@ -960,11 +960,11 @@ function renderLyrics(){
       return;
     }
     if (parts.some(p => p.chord) && parts.every(p => !p.text.trim())){
-      const cells = parts.filter(p => p.chord).map(p => `<span class="chord-token"><span class="chord has${barCls(li, p.ci, qci)}" data-qli="${li}" data-qci="${p.ci}">${decoHtml(li, p.ci)}${p.chord === '-' ? '&nbsp;' : chordInner(li, p.ci, numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span></span>`).join('');
+      const cells = parts.filter(p => p.chord).map(p => `<span class="chord-token"><span class="chord has${barCls(li, p.ci, qci)}" data-qli="${li}" data-qci="${p.ci}">${decoHtml(li, p.ci)}${p.chord === '-' ? '&nbsp;' : chordInner(li, p.ci, numberMode ? chordToNumber(dc(p.chord), vKey) : dc(p.chord))}</span></span>`).join('');
       out.push(`<div class="chord-line inst${lineSig ? ' hassig' : ''}">${cells}</div>`);
       return;
     }
-    const html = parts.map(p => `<span class="chord-token">${p.chord ? `<span class="chord has${barCls(li, p.ci, qci)}" data-qli="${li}" data-qci="${p.ci}">${decoHtml(li, p.ci)}${p.chord === '-' ? '&nbsp;' : chordInner(li, p.ci, numberMode ? chordToNumber(p.chord, vKey) : p.chord)}</span>` : '<span class="chord">&nbsp;</span>'}<span class="lyric">${esc(p.text)}</span></span>`).join('');
+    const html = parts.map(p => `<span class="chord-token">${p.chord ? `<span class="chord has${barCls(li, p.ci, qci)}" data-qli="${li}" data-qci="${p.ci}">${decoHtml(li, p.ci)}${p.chord === '-' ? '&nbsp;' : chordInner(li, p.ci, numberMode ? chordToNumber(dc(p.chord), vKey) : dc(p.chord))}</span>` : '<span class="chord">&nbsp;</span>'}<span class="lyric">${esc(p.text)}</span></span>`).join('');
     out.push(`<div class="chord-line${lineSig ? ' hassig' : ''}">${html}</div>`);
   };
   content.split('\n').forEach((line, li) => {
@@ -1037,7 +1037,8 @@ function restoreLine(step, line){
     }
   } catch(e){}
 }
-const CHORD_NAME_RE = /^(?:\?+|-|\(?[A-G][#b]?(?:maj|min|dim|aug|sus|add|m|M|[0-9]|[#b+\-°ø()?])*(\/[A-G][#b]?)?\)?)$/;
+const CHORD_NAME_RE = /^(?:\?+|-{1,2}|\(?[A-G][#b]?(?:maj|min|dim|aug|sus|add|m|M|[0-9]|[#b+\-°ø()?])*(\/[A-G][#b]?)?\)?)$/;
+function dc(c){ return c === '--' ? '-' : c; }
 function isChordName(c){
   const parts = String(c).trim().split(/\s+/);
   return parts.length > 0 && parts.every(p => CHORD_NAME_RE.test(p));
@@ -1095,7 +1096,7 @@ function marksFromStored(lyrics, chordMap){
     placed.forEach(item => {
       let idx = tokens.findIndex(t => !t.space && t.end > item.offset);
       if (idx < 0) idx = tokens.findIndex(t => !t.space && t.start >= item.offset);
-      if (idx >= 0) marks['l' + li + 't' + idx] = item.chord === '-' ? '' : item.chord;
+      if (idx >= 0) marks['l' + li + 't' + idx] = item.chord === '-' ? '' : dc(item.chord);
     });
   });
   return marks;
@@ -1139,7 +1140,7 @@ function loadStoredInstrumentals(chordMap){
     for (let j = li - 1; j >= 0; j--){ if (lineIsSection(lines[j])){ label = j; break; } }
     if (label < 0 || !isInstrumentalSection(label)) return;
     if (!draft.instrumentals[label]) draft.instrumentals[label] = [];
-    chordMap[k].forEach(c => draft.instrumentals[label].push(c.chord === '-' ? '' : c.chord));
+    chordMap[k].forEach(c => draft.instrumentals[label].push(c.chord === '-' ? '' : dc(c.chord)));
   });
   Object.keys(draft.instrumentals).forEach(k => {
     while (draft.instrumentals[k].length < 4) draft.instrumentals[k].push('');
@@ -1529,7 +1530,7 @@ function restructureRows(parsed){
   const emit = j => { map[j] = newLines.length; newLines.push(lines[j]); if (cm[j]) cmNew[map[j]] = cm[j]; };
   const chunkRows = (list, rows, lay) => {
     for (let k = 0; k < list.length; k += 4){
-      const r = list.slice(k, k + 4).map(c => c.chord === '-' ? '' : c.chord);
+      const r = list.slice(k, k + 4).map(c => c.chord === '-' ? '' : dc(c.chord));
       while (r.length < 4) r.push('');
       rows.push(r); lay.push('R');
     }
@@ -1879,7 +1880,7 @@ function serializeLine(line, li){
     const key = 'l' + li + 't' + ti;
     if (Object.prototype.hasOwnProperty.call(draft.marks, key)){
       const mv = String(draft.marks[key]);
-      result += '[' + (mv.trim() ? convertNumberChord(mv, li).trim() : '-') + ']';
+      result += '[' + (mv.trim() === '-' ? '--' : mv.trim() ? convertNumberChord(mv, li).trim() : '-') + ']';
     }
     result += tok.text;
   });
@@ -2032,7 +2033,7 @@ function buildChordPro(){
         items.forEach(it => {
           if (it.text !== undefined) out.push(it.text);
           else if (!it.row.length) out.push('[-]');
-          else out.push(it.row.map(c => '[' + (c ? convertNumberChord(c, li).trim() : '-') + ']').join('  '));
+          else out.push(it.row.map(c => '[' + (c.trim() === '-' ? '--' : c ? convertNumberChord(c, li).trim() : '-') + ']').join('  '));
         });
         lyr.forEach(j => consumed.add(j));
         return;
@@ -2043,7 +2044,7 @@ function buildChordPro(){
         const chords = draft.instrumentals[li].map(c => c.trim());
         while (chords.length && !chords[chords.length - 1]) chords.pop();
         if (chords.length){
-          out.push(chords.map(c => '[' + (c ? convertNumberChord(c, li).trim() : '-') + ']').join('  '));
+          out.push(chords.map(c => '[' + (c.trim() === '-' ? '--' : c ? convertNumberChord(c, li).trim() : '-') + ']').join('  '));
         }
       }
       return;
@@ -2457,7 +2458,7 @@ function setCpCollapsed(c){
   $('#cpToggle').setAttribute('aria-expanded', c ? 'false' : 'true');
   try { localStorage.setItem('bandbook.cpcollapsed', c ? '1' : '0'); } catch(e){}
 }
-$('#cpToggle').onclick = () => setCpCollapsed(!$('#cpBox').classList.contains('collapsed'));
+$('#cpToggle').onclick = () => { wakeAudio(); setCpCollapsed(!$('#cpBox').classList.contains('collapsed')); };
 if (localStorage.getItem('bandbook.cpcollapsed') === '1') setCpCollapsed(true);
 [['#cpVolDown', -1], ['#cpVolUp', 1]].forEach(([sel, d]) => {
   const b = $(sel); let last = 0;
@@ -2687,7 +2688,7 @@ function startQuickEdit(el){
   const plain = el.cloneNode(true);
   plain.querySelectorAll('.arw,.tsig').forEach(n => n.remove());
   const original = plain.textContent.replace(/\u00a0/g, '').trim();
-  const shown = original === '-' ? '' : original;
+  const shown = original;
   const w = Math.max(el.offsetWidth, 56), h = el.offsetHeight;
   const input = document.createElement('input');
   input.className = 'qe-input';
@@ -2734,7 +2735,7 @@ function writeQuickEdit(li, ci, val){
   if (!s) return;
   const lines = (s.content || '').split('\n');
   let n = 0;
-  lines[li] = lines[li].replace(/\[([^\]]+)\]/g, (m) => (n++ === ci ? '[' + val + ']' : m));
+  lines[li] = lines[li].replace(/\[([^\]]+)\]/g, (m) => (n++ === ci ? '[' + (val === '-' ? '--' : val) + ']' : m));
   s.content = lines.join('\n');
   save();
 }
@@ -2844,7 +2845,7 @@ function setPianoCollapsed(c){
   $('#pianoToggle').setAttribute('aria-expanded', c ? 'false' : 'true');
   try { localStorage.setItem('bandbook.pianocollapsed', c ? '1' : '0'); } catch(e){}
 }
-$('#pianoToggle').onclick = () => setPianoCollapsed(!$('#pianoToggle').closest('.insert-section-box').classList.contains('collapsed'));
+$('#pianoToggle').onclick = () => { wakeAudio(); setPianoCollapsed(!$('#pianoToggle').closest('.insert-section-box').classList.contains('collapsed')); };
 if (localStorage.getItem('bandbook.pianocollapsed') === '1') setPianoCollapsed(true);
 $('#favFilterBtn').onclick = () => {
   favOnly = !favOnly;
@@ -3027,15 +3028,28 @@ const PIANO_NOTES = [
 const BLACK_POS = {1:1,3:2,6:4,8:5,10:6};
 let pianoOctave = 4, audioCtx = null, pianoComp = null;
 let pianoVolume = Math.min(10, Math.max(1, Number(localStorage.getItem('bandbook.pianovol')) || 6));
-function playNote(semi){
+let audioStale = false;
+try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch(e){}
+document.addEventListener('visibilitychange', () => { if (document.hidden) audioStale = true; });
+window.addEventListener('pagehide', () => { audioStale = true; });
+function wakeAudio(){
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
+  if (audioCtx && (audioStale || audioCtx.state === 'interrupted' || audioCtx.state === 'closed')){
+    try { audioCtx.close(); } catch(e){}
+    audioCtx = null; pianoComp = null;
+  }
   if (!audioCtx){
     audioCtx = new AC();
     pianoComp = audioCtx.createDynamicsCompressor();
     pianoComp.connect(audioCtx.destination);
   }
-  if (audioCtx.state === 'suspended') audioCtx.resume();
+  audioStale = false;
+  if (audioCtx.state !== 'running') { try { audioCtx.resume(); } catch(e){} }
+}
+function playNote(semi){
+  wakeAudio();
+  if (!audioCtx) return;
   const midi = 12 * (pianoOctave + 1) + semi;
   const freq = 440 * Math.pow(2, (midi - 69) / 12);
   const now = audioCtx.currentTime;
@@ -3115,7 +3129,7 @@ setupPiano($('#pianoPanel3'));
 
 updateOctave();
 updateVolume();
-$('#pianoBtn').onclick = () => { $('#pianoPanel').classList.toggle('open'); $('#pianoBtn').classList.toggle('on'); };
+$('#pianoBtn').onclick = () => { wakeAudio(); $('#pianoPanel').classList.toggle('open'); $('#pianoBtn').classList.toggle('on'); };
 
 renderLibrary();
 
