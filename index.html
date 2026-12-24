@@ -326,7 +326,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.13</span>
+        <span class="version">v10.15</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -623,11 +623,13 @@ function load(){
   return seed;
 }
 var sync = {cfg:null, db:null, fs:null, unsub:null, joined:false, applying:false, shadow:{}, t:null};
+function sortByUpdated(){ songs.sort((a, b) => (b.updated || 0) - (a.updated || 0)); }
 function save(){
-  if (sync.cfg && typeof stampDirty === 'function') stampDirty();
+  if (sync.cfg && typeof stampDirty === 'function'){ stampDirty(); sortByUpdated(); }
   localStorage.setItem(STORE_KEY, JSON.stringify(songs));
   if (sync.cfg && !sync.applying) schedulePush();
 }
+function bumpTop(){ const b = baseSong(); if (!b) return; const i = songs.indexOf(b); if (i > 0){ songs.splice(i, 1); songs.unshift(b); } }
 function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
 function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
@@ -2616,7 +2618,7 @@ $$('#barSeg button').forEach(b => b.onclick = () => {
   const s = currentSong();
   if (!s) return;
   s.bars = Object.assign({set: {}}, s.bars, {n: Number(b.dataset.n)});
-  save(); syncBarSeg(); renderLyrics();
+  bumpTop(); save(); syncBarSeg(); renderLyrics();
 });
 $('#lyrics').addEventListener('click', e => {
   if (!barMode) return;
@@ -2638,14 +2640,14 @@ $('#lyrics').addEventListener('click', e => {
     const sig = Object.assign({}, s.bars.sig);
     if (val){ sig[tk] = val; lastSig[s.id] = val; try { localStorage.setItem('bandbook.lastsig', JSON.stringify(lastSig)); } catch(e){} } else delete sig[tk];
     s.bars = Object.assign({}, s.bars, {sig});
-    save(); renderLyrics(); setBarTool(null);
+    bumpTop(); save(); renderLyrics(); setBarTool(null);
     return;
   }
   if (barTool === 'arr'){
     const arr = Object.assign({}, s.bars.arr);
     if (arr[tk]) delete arr[tk]; else arr[tk] = 1;
     s.bars = Object.assign({}, s.bars, {arr});
-    save(); renderLyrics(); setBarTool(null);
+    bumpTop(); save(); renderLyrics(); setBarTool(null);
     return;
   }
   if (ci === 0 && !canJoinPrev(barLinesOf(s.content), li)){ toast('No chord line above to join'); return; }
@@ -2654,7 +2656,7 @@ $('#lyrics').addEventListener('click', e => {
   const key = li + ':' + ci;
   if (!cur === dflt) delete set[key]; else set[key] = cur ? 0 : 1;
   s.bars = Object.assign({}, s.bars, {set});
-  save(); renderLyrics();
+  bumpTop(); save(); renderLyrics();
 });
 let qeActive = false;
 function exitQuickEdit(){
@@ -3265,6 +3267,7 @@ function onRemote(snap){
       changed.add(id);
     }
   });
+  sortByUpdated();
   const first = !sync.joined;
   sync.joined = true;
   if (changed.size || first){
