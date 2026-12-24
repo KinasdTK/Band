@@ -324,7 +324,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.9</span>
+        <span class="version">v10.10</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -2182,13 +2182,22 @@ function importSongs(file){
   const reader = new FileReader();
   reader.onload = () => {
     try {
-      const data = JSON.parse(reader.result);
+      let data = JSON.parse(reader.result);
+      if (data && !Array.isArray(data) && Array.isArray(data.songs)) data = data.songs;
       if (!Array.isArray(data)) throw new Error();
-      const incoming = data.filter(s => s && s.title).map(s => ({id:s.id || uid(), title:s.title, artist:s.artist || '', key:s.key || '', tempo:s.tempo || '', timeSig:s.timeSig || '', content:s.content || '', favorite:!!s.favorite, ...cleanBars(s), ...(s.meta && typeof s.meta === 'object' ? {meta: s.meta} : {}), ...(Array.isArray(s.versions) && s.versions.length ? {versions: s.versions.map(v => ({artist:v.artist || '', key:v.key || '', tempo:v.tempo || '', timeSig:v.timeSig || '', content:v.content || '', ...cleanBars(v)}))} : {})}));
-      if (!confirm('Import ' + incoming.length + ' songs? Your existing songs will be kept.')) return;
+      const isHis = s => s && (s.singer !== undefined || s.bpm !== undefined) && s.artist === undefined && typeof s.content === 'string';
+      const incoming = data.filter(s => s && s.title).map(s => isHis(s) ? Object.assign(fromDoc(Object.assign({}, s, {id: s.id || uid(), barContent: s.content, src: '譜庫'})), {his: true}) : ({id:s.id || uid(), title:s.title, artist:s.artist || '', key:s.key || '', tempo:s.tempo || '', timeSig:s.timeSig || '', content:s.content || '', favorite:!!s.favorite, ...cleanBars(s), ...(s.meta && typeof s.meta === 'object' ? {meta: s.meta} : {}), ...(Array.isArray(s.versions) && s.versions.length ? {versions: s.versions.map(v => ({artist:v.artist || '', key:v.key || '', tempo:v.tempo || '', timeSig:v.timeSig || '', content:v.content || '', ...cleanBars(v)}))} : {})}));
+      const hisCount = incoming.filter(s => s.his).length;
+      if (!confirm('Import ' + incoming.length + ' songs?' + (hisCount ? '\n' + hisCount + ' are from 譜庫: songs with the same id will be updated (time signature and bars included).' : ' Your existing songs will be kept.'))) return;
       let added = 0, skipped = 0;
       incoming.forEach(s => {
         const same = songs.find(x => x.id === s.id);
+        if (s.his){
+          delete s.his;
+          if (same){ if (same.favorite) s.favorite = true; songs.splice(songs.indexOf(same), 1, s); } else songs.unshift(s);
+          added++;
+          return;
+        }
         if (same){
           if (same.title === s.title && same.artist === s.artist && same.key === s.key && same.tempo === s.tempo && same.content === s.content && JSON.stringify(same.versions || []) === JSON.stringify(s.versions || []) && JSON.stringify(same.bars || null) === JSON.stringify(s.bars || null)){ skipped++; return; }
           s.id = uid();
@@ -3056,6 +3065,7 @@ function fromBarText(text){
     if (l === ''){ flush(); out.push(''); return; }
     const hm = l.match(/^(.+?)\s*[:：]\s*$/);
     if (hm && (/^[\w .'+-]{1,32}$/.test(hm[1]) || /^[\u4e00-\u9fff]{1,6}$/.test(hm[1]))){ flush(); out.push('[' + hm[1].trim() + ']'); return; }
+    if (/^[♪\s]+$/.test(l)){ flush(); return; }
     if (pend){
       out.push(placeChords(l, pend.groups.flat()));
       lineBars[out.length - 1] = pend;
