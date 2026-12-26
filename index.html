@@ -321,6 +321,11 @@
   .step-sticky .step-track{position:sticky;top:calc(var(--tb-h,56px) - 1px);z-index:15;background:var(--bg);padding:8px 0 8px;margin:0 0 8px}
   .cp-row2{justify-content:flex-start;gap:14px}
   .cp-key button.hidden{display:none}
+  .ct-line{margin:0 0 12px}
+  .ct-input{width:100%;box-sizing:border-box;height:32px;margin-bottom:3px;padding:0 10px;border-radius:8px;border:1px solid var(--accent);background:var(--accent-soft);color:var(--accent);font-size:15px;font-weight:750;outline:none}
+  .ct-input:focus{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent)}
+  .ct-input::placeholder{color:var(--muted);font-weight:500}
+  .ct-lyric{padding:0 2px;font-size:16px;white-space:pre-wrap}
 </style>
 </head>
 <body>
@@ -330,7 +335,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.26</span>
+        <span class="version">v10.28</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -494,6 +499,16 @@
         <div class="wizard-actions">
           <button class="secondary" data-step="1">Back</button>
           <button class="primary" id="toStep3">Add chords</button>
+        </div>
+      </div>
+
+      <div class="wizard-step" id="step2q">
+        <h3 class="wizard-heading">Type the chords for each line</h3>
+        <p class="wizard-sub">Type chords like C F G or 1 4 5, then press Enter for the next line. They are spread across the words roughly. Fix them later with Quick edit.</p>
+        <div id="chordTypeBox"></div>
+        <div class="wizard-actions">
+          <button class="secondary" data-step="1">Back</button>
+          <button class="primary" id="ctSaveBtn">Save song</button>
         </div>
       </div>
 
@@ -1266,6 +1281,7 @@ function remapDraftByDiff(oldText, newText){
 
 function goStep(n, opts){
   opts = opts || {};
+  if (ctActive) commitChordType();
   let restore = null;
   if (opts.line === undefined && draftStep >= 1 && draftStep <= 3 && draftStep !== n && $('#screen-editor').classList.contains('active')){
     const l = captureLine(draftStep);
@@ -1289,21 +1305,23 @@ function goStep(n, opts){
       draft.marks = {};
       draft.originalLyrics = draft.lyrics;
     }
-    renderPlacement();
+    if (testActive()) renderChordType(opts); else renderPlacement();
   }
   if (n === 3){ cpInitKey(); adjUndo.length = 0; lastFocus = null; renderChordEntry(); if (opts.line !== undefined) setTimeout(() => scrollEditorToLine(opts.line), 0); }
   $$('.wizard-step').forEach(el => el.classList.remove('active'));
   const edScr = $('#screen-editor'), edTop = edScr.querySelector('.topbar');
   edScr.style.setProperty('--tb-h', (edTop ? edTop.offsetHeight : 56) + 'px');
   edScr.classList.toggle('step-sticky', n <= 2);
-  $('#step' + n).classList.add('active');
+  const ctq = n === 2 && testActive();
+  $(ctq ? '#step2q' : '#step' + n).classList.add('active');
+  const l2 = document.querySelector('.step-pill[data-pill="2"] .lbl'); if (l2) l2.textContent = testActive() ? 'Type chords' : 'Place chords';
   $$('.step-pill').forEach(p => {
     const num = Number(p.dataset.pill);
     p.classList.toggle('active', num === n);
     p.classList.toggle('done', num < n);
   });
-  $('#wizardSaveBtn').classList.toggle('hidden', n !== 3);
-  $('#wizardNextBtn').classList.toggle('hidden', n === 3);
+  $('#wizardSaveBtn').classList.toggle('hidden', n !== 3 && !ctq);
+  $('#wizardNextBtn').classList.toggle('hidden', n === 3 || ctq);
   draftStep = n;
   $('#editorBarTitle').textContent = (draft.id ? 'Edit song' + (curVer ? ' (Ver.' + (curVer + 1) + ')' : '') : 'New song') + ' · ' + n + ' of 3';
   window.scrollTo(0,0);
@@ -1317,6 +1335,71 @@ function goStep(n, opts){
   }
 }
 
+let ctActive = false;
+function testActive(){ return isKin() && localStorage.getItem('bandbook.testmode') === '1'; }
+function ctPrefill(li){
+  const items = [];
+  Object.keys(draft.marks).forEach(k => {
+    const m = k.match(/^l(\d+)t(\d+)$/);
+    if (m && Number(m[1]) === li && String(draft.marks[k]).trim()) items.push([Number(m[2]), String(draft.marks[k]).trim().split(/\s+/).join(' ')]);
+  });
+  return items.sort((a, b) => a[0] - b[0]).map(x => x[1]).join(' ');
+}
+function renderChordType(opts){
+  const box = $('#chordTypeBox');
+  const lines = draft.lyrics.split('\n');
+  box.innerHTML = lines.map((line, li) => {
+    if (!line.trim()) return '<div style="height:10px"></div>';
+    if (noteLineValue(line) !== null) return `<div class="section-note"><span class="note-tag">NOTE</span><span>${esc(noteLineValue(line))}</span></div>`;
+    if (keyLineValue(line)) return `<div class="key-change">↑ Key change: ${esc(keyLineValue(line))}</div>`;
+    if (lineIsSection(line)){
+      const lab = `<div class="section-label placement">${esc(line.trim().slice(1, -1))}</div>`;
+      if (!isInstrumentalSection(li)) return lab;
+      const arr = (draft.instrumentals && draft.instrumentals[li]) || [];
+      const ip = arr.map(x => String(x).trim()).filter(Boolean).join(' ');
+      return lab + `<div class="ct-line"><input class="ct-input" data-inst="${li}" data-orig="${esc(ip)}" value="${esc(ip)}" placeholder="Chords only, e.g. C F G Am" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="next"></div>`;
+    }
+    const pre = ctPrefill(li);
+    return `<div class="ct-line"><input class="ct-input" data-li="${li}" data-orig="${esc(pre)}" value="${esc(pre)}" placeholder="Chords" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="next"><div class="ct-lyric">${esc(line)}</div></div>`;
+  }).join('');
+  const inputs = [...box.querySelectorAll('.ct-input')];
+  inputs.forEach((inp, i) => inp.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (inputs[i + 1]) inputs[i + 1].focus(); else inp.blur();
+  }));
+  ctActive = true;
+  if (!(opts && opts.noFocus) && inputs[0]) setTimeout(() => inputs.find(x => !x.value) ? inputs.find(x => !x.value).focus({preventScroll: true}) : inputs[0].focus({preventScroll: true}), 220);
+}
+function commitChordType(){
+  ctActive = false;
+  const lines = draft.lyrics.split('\n');
+  document.querySelectorAll('#chordTypeBox .ct-input').forEach(inp => {
+    const val = inp.value.trim();
+    if (val === inp.dataset.orig) return;
+    if (inp.dataset.inst !== undefined){
+      const sl = Number(inp.dataset.inst);
+      const cs = val.split(/[\s,|]+/).filter(Boolean).map(c => convertNumberChord(c, sl));
+      while (cs.length % 4) cs.push('');
+      if (!draft.instrumentals) draft.instrumentals = {};
+      draft.instrumentals[sl] = cs;
+      return;
+    }
+    const li = Number(inp.dataset.li);
+    Object.keys(draft.marks).forEach(k => { if (k.startsWith('l' + li + 't')) delete draft.marks[k]; });
+    const chords = val.split(/[\s,|]+/).filter(Boolean).map(c => convertNumberChord(c, li));
+    const words = [];
+    tokensForLine(lines[li] || '').forEach((tok, ti) => { if (!tok.space) words.push(ti); });
+    if (!chords.length || !words.length) return;
+    const groups = {};
+    chords.forEach((c, j) => {
+      const w = words[Math.min(words.length - 1, Math.floor(j * words.length / chords.length))];
+      groups[w] = groups[w] ? groups[w] + '  ' + c : c;
+    });
+    Object.keys(groups).forEach(w => { draft.marks['l' + li + 't' + w] = groups[w]; });
+  });
+}
+$('#ctSaveBtn').onclick = saveWizard;
 function lineIsSection(line){
   const t = line.trim();
   return /^\[[^\]]+\]$/.test(t) && !isChordName(t.slice(1,-1)) && !keyLineValue(t) && noteLineValue(t) === null;
@@ -2083,6 +2166,7 @@ function remapBars(target, oldC, newC){
   target.bars = nb;
 }
 function saveDraftData(){
+  if (ctActive) commitChordType();
   collectDetails();
   if (!draft.title){ toast('Please add a title'); goStep(1); $('#fTitle').focus(); return false; }
   const data = {
