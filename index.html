@@ -326,6 +326,17 @@
   .ct-input:focus{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent)}
   .ct-input::placeholder{color:var(--muted);font-weight:500}
   .ct-lyric{padding:0 2px;font-size:16px;white-space:pre-wrap}
+  .q-fab{width:44px;height:44px;border-radius:14px;font-size:20px}
+  .q-fab2{left:calc(70px + env(safe-area-inset-left))}
+  #pianoPanelQ .piano-head{gap:6px;flex-wrap:wrap}
+  #pianoPanelQ .piano-head button{width:36px}
+  #pianoPanelQ .piano-oct{min-width:58px;font-size:12px}
+  .q-cp-panel{display:none;position:fixed;left:calc(14px + env(safe-area-inset-left));right:calc(14px + env(safe-area-inset-right));bottom:calc(76px + env(safe-area-inset-bottom));z-index:30;background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:0 12px 32px rgba(0,0,0,.2);padding:10px 10px 12px;touch-action:manipulation}
+  .q-cp-panel.open{display:block}
+  .q-cp-panel .cp-float{margin:0;border:0;padding:0;background:none;box-shadow:none}
+  .q-cp-panel .cp-float #cpToggle{display:none}
+  .ct-input.ct-target{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 30%,transparent)}
+  .q-cp-panel .cp-float.collapsed .insert-body{display:block}
 </style>
 </head>
 <body>
@@ -335,7 +346,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.28</span>
+        <span class="version">v10.30</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -506,6 +517,21 @@
         <h3 class="wizard-heading">Type the chords for each line</h3>
         <p class="wizard-sub">Type chords like C F G or 1 4 5, then press Enter for the next line. They are spread across the words roughly. Fix them later with Quick edit.</p>
         <div id="chordTypeBox"></div>
+        <button type="button" class="piano-fab q-fab" id="qPianoBtn" aria-label="Piano">🎹</button>
+        <button type="button" class="piano-fab q-fab q-fab2" id="qCpBtn" aria-label="Chord player">🎶</button>
+        <div class="piano-panel" id="pianoPanelQ">
+          <div class="piano-head">
+            <button type="button" class="oct-down" aria-label="Octave down">−</button>
+            <span class="piano-oct oct-label">Octave 4</span>
+            <button type="button" class="oct-up" aria-label="Octave up">+</button>
+            <span class="piano-sep"></span>
+            <button type="button" class="vol-down" aria-label="Volume down">−</button>
+            <span class="piano-oct vol-label">Vol 6</span>
+            <button type="button" class="vol-up" aria-label="Volume up">+</button>
+          </div>
+          <div class="piano-keys"></div>
+        </div>
+        <div class="q-cp-panel" id="cpPanelQ"></div>
         <div class="wizard-actions">
           <button class="secondary" data-step="1">Back</button>
           <button class="primary" id="ctSaveBtn">Save song</button>
@@ -1313,6 +1339,7 @@ function goStep(n, opts){
   edScr.style.setProperty('--tb-h', (edTop ? edTop.offsetHeight : 56) + 'px');
   edScr.classList.toggle('step-sticky', n <= 2);
   const ctq = n === 2 && testActive();
+  cpDock(ctq);
   $(ctq ? '#step2q' : '#step' + n).classList.add('active');
   const l2 = document.querySelector('.step-pill[data-pill="2"] .lbl'); if (l2) l2.textContent = testActive() ? 'Type chords' : 'Place chords';
   $$('.step-pill').forEach(p => {
@@ -1336,6 +1363,26 @@ function goStep(n, opts){
 }
 
 let ctActive = false;
+function qPanels(which){
+  const pOpen = which === 'piano' && !$('#pianoPanelQ').classList.contains('open');
+  const cOpen = which === 'cp' && !$('#cpPanelQ').classList.contains('open');
+  $('#pianoPanelQ').classList.toggle('open', pOpen);
+  $('#cpPanelQ').classList.toggle('open', cOpen);
+  $('#qPianoBtn').classList.toggle('on', pOpen);
+  $('#qCpBtn').classList.toggle('on', cOpen);
+}
+function cpDock(toQ){
+  const box = $('#cpBox'), q = $('#cpPanelQ');
+  if (toQ){ if (box.parentNode !== q){ q.appendChild(box); box.classList.add('cp-float'); } cpInitKey(); }
+  else if (box.parentNode === q){
+    box.classList.remove('cp-float');
+    const s3 = $('#step3');
+    s3.insertBefore(box, s3.querySelector('.wizard-actions'));
+  }
+  if (!toQ){ ['#pianoPanelQ', '#cpPanelQ'].forEach(s => $(s).classList.remove('open')); ['#qPianoBtn', '#qCpBtn'].forEach(s => $(s).classList.remove('on')); }
+}
+$('#qPianoBtn').onclick = () => qPanels('piano');
+$('#qCpBtn').onclick = () => qPanels('cp');
 function testActive(){ return isKin() && localStorage.getItem('bandbook.testmode') === '1'; }
 function ctPrefill(li){
   const items = [];
@@ -1369,6 +1416,8 @@ function renderChordType(opts){
     if (inputs[i + 1]) inputs[i + 1].focus(); else inp.blur();
   }));
   ctActive = true;
+  ctTarget = null;
+  box.addEventListener('focusin', e => { if (e.target.classList && e.target.classList.contains('ct-input')) ctMark(e.target); });
   if (!(opts && opts.noFocus) && inputs[0]) setTimeout(() => inputs.find(x => !x.value) ? inputs.find(x => !x.value).focus({preventScroll: true}) : inputs[0].focus({preventScroll: true}), 220);
 }
 function commitChordType(){
@@ -2510,19 +2559,46 @@ const CP_STEPS = [0,2,4,5,7,9];
 const CP_FLAT_ROOTS = [1,3,5,8,10];
 function cpNames(){ return CP_FLAT_ROOTS.includes(cpRoot) ? FLATS : SHARPS; }
 let cpInputOn = false;
+let ctTarget = null;
+function ctMark(el){
+  document.querySelectorAll('#chordTypeBox .ct-target').forEach(e => e.classList.remove('ct-target'));
+  ctTarget = el || null;
+  if (el) el.classList.add('ct-target');
+}
+function ctIsFloat(){ return $('#cpBox').classList.contains('cp-float'); }
 function cpSetInput(on){
   cpInputOn = on;
+  if (ctIsFloat()){
+    const ins = [...document.querySelectorAll('#chordTypeBox .ct-input')];
+    ins.forEach(i => { if (on) i.setAttribute('inputmode', 'none'); else i.removeAttribute('inputmode'); });
+    if (on && (!ctTarget || !ctTarget.isConnected)) ctMark(ins.find(i => !i.value.trim()) || ins[0]);
+  }
   $('#cpInput').classList.toggle('on', on);
   $('#cpInput').setAttribute('aria-pressed', on ? 'true' : 'false');
   $('#cpNext').classList.toggle('hidden', !on);
 }
 function cpFillChord(name){
+  if (ctIsFloat()){
+    if (!ctTarget || !ctTarget.isConnected){ toast('Tap a line first'); return; }
+    ctTarget.value = (ctTarget.value.trim() ? ctTarget.value.trim() + ' ' : '') + name;
+    return;
+  }
   const el = adjInput(lastFocus);
   if (!el){ toast('Tap a chord box first'); return; }
   el.value = name;
   el.dispatchEvent(new Event('input', {bubbles: true}));
 }
 function cpNextBox(){
+  if (ctIsFloat()){
+    const ins = [...document.querySelectorAll('#chordTypeBox .ct-input')];
+    const i = ctTarget ? ins.indexOf(ctTarget) : -1;
+    const nx = ins[i + 1];
+    if (!nx){ toast(ins.length ? 'No more lines' : 'No lines to fill'); return; }
+    if (document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('ct-input')) document.activeElement.blur();
+    ctMark(nx);
+    nx.scrollIntoView({block: 'center', behavior: 'smooth'});
+    return;
+  }
   const box = $('#entryLyrics');
   const inputs = [...box.querySelectorAll('.chord-input')];
   const cur = adjInput(lastFocus);
@@ -3237,6 +3313,7 @@ function volStep(d){
 function updateOctave(){ document.querySelectorAll('.oct-label').forEach(el => el.textContent = 'Octave ' + pianoOctave); }
 setupPiano($('#pianoPanel'));
 setupPiano($('#pianoPanel3'));
+setupPiano($('#pianoPanelQ'));
 
 updateOctave();
 updateVolume();
