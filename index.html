@@ -337,6 +337,27 @@
   .q-cp-panel .cp-float #cpToggle{display:none}
   .ct-input.ct-target{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 30%,transparent)}
   .q-cp-panel .cp-float.collapsed .insert-body{display:block}
+  .metro-fab{left:calc(78px + env(safe-area-inset-left))}
+  .metro-panel{padding:14px 14px 14px}
+  .metro-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+  .metro-bpm b{font-size:44px;font-weight:760;letter-spacing:-.04em;line-height:1}
+  .metro-bpm span{margin-left:6px;font-size:13px;font-weight:750;color:var(--muted)}
+  .metro-dots{display:flex;gap:8px}
+  .metro-dots i{width:14px;height:14px;border-radius:50%;background:var(--line)}
+  .metro-dots i.on{background:var(--accent);transform:scale(1.25)}
+  .metro-ctrl{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+  .metro-ctrl button{width:40px;height:36px;border-radius:10px;background:var(--surface2);color:var(--text);font-size:20px;font-weight:700;flex:none}
+  .metro-ctrl input{flex:1;min-width:0;accent-color:var(--accent)}
+  .metro-ctrl button:disabled,.metro-ctrl input:disabled,.metro-row select:disabled{opacity:.4}
+  .metro-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;font-size:13px;font-weight:700;color:var(--muted)}
+  .metro-row select{height:32px;border-radius:9px;border:1px solid var(--line);background:var(--surface2);color:var(--text);font-size:13px;padding:0 8px}
+  .metro-actions{display:flex;gap:10px}
+  .metro-actions button{flex:1;height:44px;border-radius:12px;background:var(--surface2);color:var(--text);font-size:15px;font-weight:750}
+  .metro-actions button.metro-primary{background:var(--accent);color:#fff}
+  .metro-actions button.metro-primary.on{background:#c0392b}
+  .metro-actions button:disabled{opacity:.55}
+  .metro-status{margin-top:10px;min-height:16px;text-align:center;font-size:12px;font-weight:650;color:var(--muted)}
+  .metro-code{text-align:center;font-size:44px;font-weight:780;letter-spacing:.14em;margin:6px 0 4px;color:var(--accent)}
 </style>
 </head>
 <body>
@@ -346,7 +367,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.30</span>
+        <span class="version">v10.33</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -370,6 +391,26 @@
         </div>
       </div>
       <button class="piano-fab" id="pianoBtn" aria-label="Piano">🎹</button>
+      <button class="piano-fab metro-fab" id="metroBtn" aria-label="Metronome">⏱</button>
+      <div class="piano-panel metro-panel" id="metroPanel">
+        <div class="metro-top">
+          <div class="metro-bpm"><b id="metroBpm">90</b><span>BPM</span></div>
+          <div class="metro-dots" id="metroDots"></div>
+        </div>
+        <div class="metro-ctrl">
+          <button type="button" id="metroMinus" aria-label="Slower">−</button>
+          <input type="range" id="metroSlider" min="60" max="120" step="1" value="90">
+          <button type="button" id="metroPlus" aria-label="Faster">+</button>
+        </div>
+        <div class="metro-row"><span>Accent every</span>
+          <select id="metroBeats"><option value="0">Off</option><option value="2">2 beats</option><option value="3">3 beats</option><option value="4" selected>4 beats</option><option value="6">6 beats</option></select>
+        </div>
+        <div class="metro-actions">
+          <button type="button" id="metroStart" class="metro-primary">Start</button>
+          <button type="button" id="metroSyncBtn">Sync</button>
+        </div>
+        <div class="metro-status" id="metroStatus"></div>
+      </div>
       <div class="piano-panel" id="pianoPanel">
         <div class="piano-head">
           <button type="button" class="oct-down" aria-label="Octave down">−</button>
@@ -615,6 +656,27 @@
     <button id="themeBtn">Toggle light / dark</button>
   </div>
 </div>
+<div class="sheet" id="metroSheet">
+  <div class="grabber"></div>
+  <h3>Sync metronome</h3>
+  <div id="metroSheetOut">
+    <p>Host a room and every device that enters it plays the same beat at the same time.</p>
+    <div class="sheet-actions">
+      <button id="metroHostBtn">Host a room</button>
+      <button id="metroEnterBtn">Enter a room</button>
+    </div>
+    <div id="metroJoinForm" class="hidden" style="margin-top:12px">
+      <div class="field"><label class="label" for="metroCode">Room code</label>
+        <input id="metroCode" class="input" placeholder="e.g. K7QF" maxlength="5" autocomplete="off" autocapitalize="characters"></div>
+      <div class="sheet-actions"><button id="metroJoinGo">Join</button></div>
+    </div>
+  </div>
+  <div id="metroSheetIn" class="hidden">
+    <div class="metro-code" id="metroCodeBig"></div>
+    <p id="metroSheetStatus"></p>
+    <div class="sheet-actions"><button id="metroLeaveBtn" class="destructive">Leave room</button></div>
+  </div>
+</div>
 <div class="sheet" id="syncSheet">
   <div class="grabber"></div>
   <h3>Cloud sync</h3>
@@ -687,6 +749,7 @@ function show(screen){
   $('#screen-' + screen).classList.add('active');
   window.scrollTo(0,0);
   if (screen !== 'viewer') stopScroll();
+  { const mp = $('#metroPanel'); if (mp && screen !== 'library') mp.classList.remove('open'); }
   if (screen === 'library'){ const pp = $('#pianoPanel'); if (pp) pp.classList.remove('open'); const pb = $('#pianoBtn'); if (pb) pb.classList.remove('on'); }
 }
 function toast(msg){
@@ -2328,7 +2391,7 @@ function syncTestBtn(){
   if (e) e.textContent = testMode ? 'On' : 'Off';
 }
 function openMenu(){ syncTestBtn(); $('#menuBackdrop')?.classList.add('open'); $('#sheetBackdrop').classList.add('open'); $('#menuSheet').classList.add('open'); }
-function closeMenu(){ $('#sheetBackdrop').classList.remove('open'); $('#menuSheet').classList.remove('open'); const ss = $('#syncSheet'); if (ss) ss.classList.remove('open'); }
+function closeMenu(){ $('#sheetBackdrop').classList.remove('open'); $('#menuSheet').classList.remove('open'); const ms = $('#metroSheet'); if (ms) ms.classList.remove('open'); const ss = $('#syncSheet'); if (ss) ss.classList.remove('open'); }
 
 function exportSongs(){
   const blob = new Blob([JSON.stringify(songs, null, 2)], {type:'application/json'});
@@ -2468,17 +2531,32 @@ function adjMove(dir){
   const was = $('#entryLyrics').contains(document.activeElement);
   const m = lf.key.match(/^l(\d+)t(\d+)$/);
   const li = Number(m[1]), ti = Number(m[2]);
-  const tokens = tokensForLine(draft.lyrics.split('\n')[li] || '');
+  const allLines = draft.lyrics.split('\n');
+  let tl = li;
+  let tokens = tokensForLine(allLines[li] || '');
   let ni = ti + dir;
   while (tokens[ni] && tokens[ni].space) ni += dir;
-  if (!tokens[ni]){ toast(dir < 0 ? 'Already at the start of the line' : 'Already at the end of the line'); return; }
-  const nk = 'l' + li + 't' + ni;
+  if (!tokens[ni]){
+    let found = false;
+    for (let j = li + dir; j >= 0 && j < allLines.length; j += dir){
+      const ln = allLines[j];
+      if (lineIsSection(ln)) break;
+      if (!ln.trim() || isMetaLine(ln)) continue;
+      const tk = tokensForLine(ln).map((x, i) => ({x, i})).filter(o => !o.x.space);
+      if (!tk.length) continue;
+      tl = j; tokens = tokensForLine(ln); ni = (dir < 0 ? tk[tk.length - 1] : tk[0]).i; found = true;
+      break;
+    }
+    if (!found){ toast(dir < 0 ? 'Already at the start of the section' : 'Already at the end of the section'); return; }
+  }
+  const nk = 'l' + tl + 't' + ni;
   if (Object.prototype.hasOwnProperty.call(draft.marks, nk)){ toast('That spot already has a chord'); return; }
   adjPush();
   draft.marks[nk] = draft.marks[lf.key];
   delete draft.marks[lf.key];
   lf.key = nk;
   adjRender(was);
+  const mv = adjInput(lastFocus); if (mv && tl !== li) mv.scrollIntoView({block: 'nearest'});
 }
 function adjAdd(){
   const lf = adjTarget(); if (!lf) return;
@@ -3320,6 +3398,268 @@ updateVolume();
 $('#pianoBtn').onclick = () => { $('#pianoPanel').classList.toggle('open'); $('#pianoBtn').classList.toggle('on'); };
 
 renderLibrary();
+
+// ===== Metronome + synced rooms =====
+const metro = {bpm: 90, beats: 4, running: false, startLocal: 0, nextK: 0, timer: null, ctx: null,
+  room: null, role: null, offset: 0, rtt: null, unsub: null, rev: 0, dev: null, clockTimer: null, writeT: null, fb: null};
+metro.dev = localStorage.getItem('bandbook.metro.dev') || (() => { const d = Math.random().toString(36).slice(2, 10); try { localStorage.setItem('bandbook.metro.dev', d); } catch(e){} return d; })();
+try { const b = Number(localStorage.getItem('bandbook.metro.bpm')); if (b >= 60 && b <= 120) metro.bpm = b; const k = localStorage.getItem('bandbook.metro.beats'); if (k !== null) metro.beats = Number(k); } catch(e){}
+const metroPeriod = () => 60000 / metro.bpm;
+const metroServerNow = () => Date.now() + metro.offset;
+function metroOutLat(){ return metro.ctx ? ((metro.ctx.outputLatency || 0) + 0) : 0; }
+function metroEnsureCtx(){
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  if (!metro.ctx) metro.ctx = new AC();
+  if (metro.ctx.state !== 'running') { try { metro.ctx.resume(); } catch(e){} }
+  return metro.ctx;
+}
+function metroClick(audioTime, accent){
+  const c = metro.ctx;
+  const o = c.createOscillator(), g = c.createGain();
+  o.type = 'square';
+  o.frequency.value = accent ? 1500 : 1000;
+  const t = Math.max(audioTime, c.currentTime);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(accent ? 0.5 : 0.32, t + 0.002);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+  o.connect(g); g.connect(c.destination);
+  o.start(t); o.stop(t + 0.07);
+}
+function metroTick(){
+  if (!metro.running || !metro.ctx) return;
+  const per = metroPeriod(), lat = metroOutLat();
+  const now = Date.now();
+  while (metro.startLocal + metro.nextK * per < now + 140){
+    const at = metro.startLocal + metro.nextK * per;
+    if (at > now - 30){
+      const audioT = metro.ctx.currentTime + (at - now) / 1000 - lat;
+      const accent = metro.beats > 0 && metro.nextK % metro.beats === 0;
+      metroClick(audioT, accent);
+    }
+    metro.nextK++;
+  }
+}
+function metroStartAt(startLocal){
+  metroEnsureCtx();
+  metroStopLocal(true);
+  metro.running = true;
+  metro.startLocal = startLocal;
+  const per = metroPeriod(), now = Date.now();
+  metro.nextK = now > startLocal ? Math.max(0, Math.floor((now - startLocal) / per)) : 0;
+  metro.timer = setInterval(metroTick, 25);
+  metroTick();
+  metroUI();
+  requestAnimationFrame(metroFrame);
+}
+function metroStopLocal(silent){
+  if (metro.timer){ clearInterval(metro.timer); metro.timer = null; }
+  metro.running = false;
+  if (!silent) metroUI();
+}
+let metroLastDot = -2;
+function metroFrame(){
+  const dots = document.querySelectorAll('#metroDots i');
+  if (metro.running){
+    const el = Date.now() - metroOutLat() * 1000 - metro.startLocal;
+    const n = metro.beats || 4;
+    let idx = -1;
+    if (el >= 0) idx = Math.floor(el / metroPeriod()) % n;
+    if (idx !== metroLastDot){
+      dots.forEach((d, i) => d.classList.toggle('on', i === idx));
+      metroLastDot = idx;
+    }
+    requestAnimationFrame(metroFrame);
+  } else {
+    dots.forEach(d => d.classList.remove('on')); metroLastDot = -2;
+  }
+}
+function metroUI(){
+  const inRoom = !!metro.room, guest = inRoom && metro.role === 'guest';
+  $('#metroBpm').textContent = metro.bpm;
+  $('#metroSlider').value = metro.bpm;
+  $('#metroBeats').value = String(metro.beats);
+  const n = metro.beats || 4;
+  const dots = $('#metroDots');
+  if (dots.children.length !== n) dots.innerHTML = '<i></i>'.repeat(n);
+  ['#metroSlider', '#metroMinus', '#metroPlus', '#metroBeats'].forEach(s => { $(s).disabled = guest; });
+  const sb = $('#metroStart');
+  sb.textContent = guest ? (metro.running ? 'Playing' : 'Waiting for host') : (metro.running ? 'Stop' : 'Start');
+  sb.disabled = guest;
+  sb.classList.toggle('on', metro.running);
+  $('#metroBtn').classList.toggle('on', metro.running);
+  $('#metroSyncBtn').textContent = inRoom ? 'Room ' + metro.room : 'Sync';
+  const st = [];
+  if (inRoom){
+    st.push((metro.role === 'host' ? 'Hosting' : 'Joined') + ' room ' + metro.room);
+    if (metro.rtt !== null) st.push('clock ±' + Math.max(1, Math.round(metro.rtt / 2)) + ' ms');
+  }
+  if (metro.running && metro.ctx && metro.ctx.state !== 'running') st.push('Sound paused: tap here');
+  $('#metroStatus').textContent = st.join(' · ');
+  $('#metroSheetOut').classList.toggle('hidden', inRoom);
+  $('#metroSheetIn').classList.toggle('hidden', !inRoom);
+  $('#metroCodeBig').textContent = metro.room || '';
+  $('#metroSheetStatus').textContent = inRoom ? (metro.role === 'host' ? 'You are the host. Press Start on the metronome and every device in the room plays the same beat. Share this code with the others.' : 'You are following the host. The beat starts when the host presses Start.') + (metro.rtt !== null ? ' Clock accuracy about ±' + Math.max(1, Math.round(metro.rtt / 2)) + ' ms.' : '') : '';
+}
+async function metroLoadFB(){
+  if (metro.fb) return metro.fb;
+  const [A, F] = await Promise.all([import(FB_BASE + 'firebase-app.js'), import(FB_BASE + 'firebase-firestore.js')]);
+  const app = A.initializeApp({apiKey: DEFAULT_SYNC.apiKey, projectId: DEFAULT_SYNC.project}, 'metro');
+  metro.fb = {F, db: F.getFirestore(app)};
+  return metro.fb;
+}
+const metroRoomRef = (fb, code) => fb.F.doc(fb.db, 'bands', 'band', 'rooms', code);
+async function metroSyncClock(){
+  if (!metro.room) return;
+  const fb = await metroLoadFB(), F = fb.F;
+  const ref = F.doc(fb.db, 'bands', 'band', 'rooms', metro.room, 'clocks', metro.dev);
+  const waits = {};
+  const unsub = F.onSnapshot(ref, snap => {
+    if (!snap.exists() || snap.metadata.hasPendingWrites) return;
+    const d = snap.data();
+    if (d && d.t && waits[d.n]){ const w = waits[d.n]; delete waits[d.n]; w(d.t.toMillis()); }
+  });
+  const samples = [];
+  for (let i = 0; i < 7; i++){
+    const t0 = Date.now();
+    const p = new Promise(r => { waits[i] = r; setTimeout(() => r(null), 4000); });
+    F.setDoc(ref, {n: i, t: F.serverTimestamp()}).catch(() => {});
+    const sMs = await p;
+    const t1 = Date.now();
+    if (sMs !== null) samples.push({rtt: t1 - t0, off: sMs - (t0 + t1) / 2});
+    await new Promise(r => setTimeout(r, 200));
+  }
+  unsub();
+  if (!samples.length) return;
+  samples.sort((a, b) => a.rtt - b.rtt);
+  const best = samples.slice(0, 3).map(s => s.off).sort((a, b) => a - b);
+  metro.offset = best[Math.floor(best.length / 2)];
+  metro.rtt = samples[0].rtt;
+  metroUI();
+}
+function metroApplyRoom(d){
+  if (!d) return;
+  if (metro.role === 'guest'){
+    metro.bpm = d.bpm; metro.beats = d.beats;
+    try { localStorage.setItem('bandbook.metro.bpm', String(d.bpm)); } catch(e){}
+  }
+  if (d.running){
+    if (d.rev !== metro.rev || !metro.running){
+      metro.rev = d.rev;
+      metroStartAt(d.startAt - metro.offset);
+    }
+  } else {
+    metro.rev = d.rev || 0;
+    if (metro.running) metroStopLocal();
+  }
+  metroUI();
+}
+async function metroListen(code){
+  const fb = await metroLoadFB();
+  if (metro.unsub) metro.unsub();
+  metro.unsub = fb.F.onSnapshot(metroRoomRef(fb, code), snap => {
+    if (!snap.exists()){ if (metro.room === code && metro.role === 'guest'){ toast('The host closed the room'); metroLeave(true); } return; }
+    metroApplyRoom(snap.data());
+  }, e => { toast('Room error. Check the Firestore rules.'); });
+}
+async function metroHost(){
+  try {
+    metroEnsureCtx();
+    const fb = await metroLoadFB();
+    const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code = '';
+    for (let tries = 0; tries < 6; tries++){
+      code = Array.from({length: 4}, () => A[Math.floor(Math.random() * A.length)]).join('');
+      const s = await fb.F.getDoc(metroRoomRef(fb, code));
+      if (!s.exists() || Date.now() - (s.data().updatedMs || 0) > 3 * 3600 * 1000) break;
+    }
+    metro.room = code; metro.role = 'host'; metro.rev = 0;
+    await fb.F.setDoc(metroRoomRef(fb, code), {bpm: metro.bpm, beats: metro.beats, running: false, startAt: 0, rev: 0, hostId: metro.dev, updatedMs: Date.now()});
+    metroUI();
+    await metroListen(code);
+    metroSyncClock();
+    clearInterval(metro.clockTimer); metro.clockTimer = setInterval(metroSyncClock, 45000);
+  } catch(e){ metro.room = null; metro.role = null; metroUI(); toast('Could not create the room. Check your connection and the Firestore rules.'); }
+}
+async function metroJoin(code){
+  code = String(code || '').trim().toUpperCase();
+  if (!code){ toast('Enter the room code'); return; }
+  try {
+    metroEnsureCtx();
+    const fb = await metroLoadFB();
+    const s = await fb.F.getDoc(metroRoomRef(fb, code));
+    if (!s.exists()){ toast('Room not found'); return; }
+    metro.room = code; metro.role = 'guest'; metro.rev = 0;
+    metroUI();
+    await metroSyncClock();
+    await metroListen(code);
+    clearInterval(metro.clockTimer); metro.clockTimer = setInterval(metroSyncClock, 45000);
+  } catch(e){ metro.room = null; metro.role = null; metroUI(); toast('Could not join the room. Check your connection and the Firestore rules.'); }
+}
+async function metroLeave(silent){
+  const wasHost = metro.role === 'host', code = metro.room;
+  if (metro.unsub){ metro.unsub(); metro.unsub = null; }
+  clearInterval(metro.clockTimer);
+  metro.room = null; metro.role = null;
+  metroStopLocal();
+  if (wasHost && code && metro.fb && !silent){ try { await metro.fb.F.deleteDoc(metroRoomRef(metro.fb, code)); } catch(e){} }
+  metroUI();
+  if (!silent) toast('Left the room');
+}
+async function metroPush(extra){
+  if (metro.role !== 'host' || !metro.room || !metro.fb) return;
+  const d = Object.assign({bpm: metro.bpm, beats: metro.beats, rev: Date.now(), updatedMs: Date.now()}, extra);
+  try { await metro.fb.F.setDoc(metroRoomRef(metro.fb, metro.room), d, {merge: true}); } catch(e){ toast('Could not reach the room'); }
+}
+function metroToggle(){
+  if (metro.role === 'guest') return;
+  if (metro.role === 'host'){
+    if (metro.rtt === null){ toast('Syncing the clock, try again in a moment'); return; }
+    if (metro.running) metroPush({running: false});
+    else metroPush({running: true, startAt: metroServerNow() + 2500});
+    return;
+  }
+  if (metro.running) metroStopLocal(); else metroStartAt(Date.now() + 120);
+}
+function metroSetBpm(v){
+  v = Math.max(60, Math.min(120, Math.round(v)));
+  if (v === metro.bpm) return;
+  metro.bpm = v;
+  try { localStorage.setItem('bandbook.metro.bpm', String(v)); } catch(e){}
+  if (metro.role === 'host'){
+    clearTimeout(metro.writeT);
+    metro.writeT = setTimeout(() => metroPush(metro.running ? {running: true, startAt: metroServerNow() + 1200} : {}), 250);
+  } else if (metro.running){
+    metroStartAt(Date.now() + 120);
+  }
+  metroUI();
+}
+$('#metroBtn').onclick = () => {
+  const p = $('#metroPanel'), open = !p.classList.contains('open');
+  p.classList.toggle('open', open);
+  if (open){ $('#pianoPanel').classList.remove('open'); $('#pianoBtn').classList.remove('on'); }
+  metroUI();
+};
+$('#pianoBtn').addEventListener('click', () => { if ($('#pianoPanel').classList.contains('open')) $('#metroPanel').classList.remove('open'); });
+$('#metroStart').onclick = () => { metroEnsureCtx(); metroToggle(); };
+$('#metroPanel').addEventListener('pointerdown', () => { if (metro.ctx && metro.ctx.state !== 'running') { try { metro.ctx.resume().then(metroUI); } catch(e){} } });
+$('#metroMinus').onclick = () => metroSetBpm(metro.bpm - 1);
+$('#metroPlus').onclick = () => metroSetBpm(metro.bpm + 1);
+$('#metroSlider').addEventListener('input', e => metroSetBpm(Number(e.target.value)));
+$('#metroBeats').addEventListener('change', e => {
+  metro.beats = Number(e.target.value);
+  try { localStorage.setItem('bandbook.metro.beats', String(metro.beats)); } catch(e2){}
+  if (metro.role === 'host') metroPush(metro.running ? {running: true, startAt: metroServerNow() + 1200} : {});
+  metroUI();
+});
+$('#metroSyncBtn').onclick = () => { $('#sheetBackdrop').classList.add('open'); $('#metroSheet').classList.add('open'); metroUI(); };
+$('#metroHostBtn').onclick = metroHost;
+$('#metroEnterBtn').onclick = () => { $('#metroJoinForm').classList.remove('hidden'); $('#metroCode').focus(); };
+$('#metroJoinGo').onclick = () => metroJoin($('#metroCode').value);
+$('#metroCode').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); metroJoin($('#metroCode').value); } });
+$('#metroLeaveBtn').onclick = () => { metroLeave(false); closeMenu(); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden && metro.room) metroSyncClock(); });
+metroUI();
 
 // ===== Cloud sync (Firebase Firestore) =====
 const DEFAULT_SYNC = {project: 'band-742c4', apiKey: 'AIzaSyDRf5mb4wgZA7BY3lNCmDEPcBK6UwO0RRs', band: 'band'};
