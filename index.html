@@ -358,6 +358,11 @@
   .metro-actions button:disabled{opacity:.55}
   .metro-status{margin-top:10px;min-height:16px;text-align:center;font-size:12px;font-weight:650;color:var(--muted)}
   .metro-code{text-align:center;font-size:44px;font-weight:780;letter-spacing:.14em;margin:6px 0 4px;color:var(--accent)}
+  .cal-flash{width:90px;height:90px;border-radius:50%;margin:8px auto 14px;background:var(--line);transition:none}
+  .cal-flash.on{background:var(--accent);box-shadow:0 0 0 10px color-mix(in srgb,var(--accent) 25%,transparent)}
+  .cal-val{text-align:center;font-size:15px;font-weight:750;color:var(--muted);margin-bottom:10px}
+  .cal-val b{font-size:34px;color:var(--text)}
+  .metro-actions button#metroCalBtn{flex:0 0 52px}
 </style>
 </head>
 <body>
@@ -367,7 +372,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.33</span>
+        <span class="version">v10.34</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -405,9 +410,13 @@
         <div class="metro-row"><span>Accent every</span>
           <select id="metroBeats"><option value="0">Off</option><option value="2">2 beats</option><option value="3">3 beats</option><option value="4" selected>4 beats</option><option value="6">6 beats</option></select>
         </div>
+        <div class="metro-row"><span>Sound output</span>
+          <select id="metroOut"><option value="speaker">Speaker</option><option value="phones">Headphones</option></select>
+        </div>
         <div class="metro-actions">
           <button type="button" id="metroStart" class="metro-primary">Start</button>
           <button type="button" id="metroSyncBtn">Sync</button>
+          <button type="button" id="metroCalBtn" aria-label="Calibrate headphones">🎧</button>
         </div>
         <div class="metro-status" id="metroStatus"></div>
       </div>
@@ -676,6 +685,23 @@
     <p id="metroSheetStatus"></p>
     <div class="sheet-actions"><button id="metroLeaveBtn" class="destructive">Leave room</button></div>
   </div>
+</div>
+<div class="sheet" id="calSheet">
+  <div class="grabber"></div>
+  <h3>Calibrate sound delay</h3>
+  <p>Wireless headphones play sound a little late. Press Test, then move the slider until the click you hear lands exactly when the circle flashes.</p>
+  <div class="cal-flash" id="calFlash"></div>
+  <div class="metro-row"><span>Calibrating</span>
+    <select id="calOut"><option value="speaker">Speaker</option><option value="phones">Headphones</option></select>
+  </div>
+  <div class="cal-val"><b id="calVal">0</b> ms</div>
+  <div class="metro-ctrl">
+    <button type="button" id="calMinus" aria-label="Less delay">−</button>
+    <input type="range" id="calSlider" min="0" max="500" step="1" value="0">
+    <button type="button" id="calPlus" aria-label="More delay">+</button>
+  </div>
+  <p id="calInfo" style="font-size:12px"></p>
+  <div class="metro-actions"><button type="button" id="calTest" class="metro-primary">Test</button><button type="button" id="calDone">Done</button></div>
 </div>
 <div class="sheet" id="syncSheet">
   <div class="grabber"></div>
@@ -2391,7 +2417,7 @@ function syncTestBtn(){
   if (e) e.textContent = testMode ? 'On' : 'Off';
 }
 function openMenu(){ syncTestBtn(); $('#menuBackdrop')?.classList.add('open'); $('#sheetBackdrop').classList.add('open'); $('#menuSheet').classList.add('open'); }
-function closeMenu(){ $('#sheetBackdrop').classList.remove('open'); $('#menuSheet').classList.remove('open'); const ms = $('#metroSheet'); if (ms) ms.classList.remove('open'); const ss = $('#syncSheet'); if (ss) ss.classList.remove('open'); }
+function closeMenu(){ $('#sheetBackdrop').classList.remove('open'); $('#menuSheet').classList.remove('open'); const ms = $('#metroSheet'); if (ms) ms.classList.remove('open'); const cs = $('#calSheet'); if (cs){ cs.classList.remove('open'); if (typeof calStop === 'function') calStop(); } const ss = $('#syncSheet'); if (ss) ss.classList.remove('open'); }
 
 function exportSongs(){
   const blob = new Blob([JSON.stringify(songs, null, 2)], {type:'application/json'});
@@ -3428,12 +3454,12 @@ function metroClick(audioTime, accent){
 }
 function metroTick(){
   if (!metro.running || !metro.ctx) return;
-  const per = metroPeriod(), lat = metroOutLat();
+  const per = metroPeriod(), lat = metroOutLat(), cal = calMs();
   const now = Date.now();
-  while (metro.startLocal + metro.nextK * per < now + 140){
+  while (metro.startLocal + metro.nextK * per < now + 140 + cal){
     const at = metro.startLocal + metro.nextK * per;
     if (at > now - 30){
-      const audioT = metro.ctx.currentTime + (at - now) / 1000 - lat;
+      const audioT = metro.ctx.currentTime + (at - now) / 1000 - lat - cal / 1000;
       const accent = metro.beats > 0 && metro.nextK % metro.beats === 0;
       metroClick(audioT, accent);
     }
@@ -3488,8 +3514,10 @@ function metroUI(){
   sb.disabled = guest;
   sb.classList.toggle('on', metro.running);
   $('#metroBtn').classList.toggle('on', metro.running);
+  $('#metroOut').value = metroCal.use; $('#calOut').value = metroCal.use;
   $('#metroSyncBtn').textContent = inRoom ? 'Room ' + metro.room : 'Sync';
   const st = [];
+  if (calMs() > 0) st.push((metroCal.use === 'phones' ? 'Headphones' : 'Speaker') + ' +' + calMs() + ' ms');
   if (inRoom){
     st.push((metro.role === 'host' ? 'Hosting' : 'Joined') + ' room ' + metro.room);
     if (metro.rtt !== null) st.push('clock ±' + Math.max(1, Math.round(metro.rtt / 2)) + ' ms');
@@ -3501,6 +3529,52 @@ function metroUI(){
   $('#metroCodeBig').textContent = metro.room || '';
   $('#metroSheetStatus').textContent = inRoom ? (metro.role === 'host' ? 'You are the host. Press Start on the metronome and every device in the room plays the same beat. Share this code with the others.' : 'You are following the host. The beat starts when the host presses Start.') + (metro.rtt !== null ? ' Clock accuracy about ±' + Math.max(1, Math.round(metro.rtt / 2)) + ' ms.' : '') : '';
 }
+const metroCal = {speaker: 0, phones: 0, use: 'speaker', on: false, timer: null, start: 0, k: 0};
+try { const c = JSON.parse(localStorage.getItem('bandbook.metro.cal') || 'null'); if (c){ metroCal.speaker = c.speaker | 0; metroCal.phones = c.phones | 0; metroCal.use = c.use === 'phones' ? 'phones' : 'speaker'; } } catch(e){}
+function calMs(){ return metroCal[metroCal.use] || 0; }
+function calSave(){ try { localStorage.setItem('bandbook.metro.cal', JSON.stringify({speaker: metroCal.speaker, phones: metroCal.phones, use: metroCal.use})); } catch(e){} }
+function calUI(){
+  $('#calVal').textContent = calMs();
+  $('#calSlider').value = calMs();
+  $('#calTest').textContent = metroCal.on ? 'Stop' : 'Test';
+  const ol = metro.ctx && metro.ctx.outputLatency ? Math.round(metro.ctx.outputLatency * 1000) : 0;
+  $('#calInfo').textContent = ol ? 'Your browser already corrects about ' + ol + ' ms by itself. Use the slider only for any delay still left.' : 'This browser does not report the headphone delay, so set it here. Typical wireless headphones need 100 to 250 ms.';
+}
+function calSet(v){
+  v = Math.max(0, Math.min(500, Math.round(v)));
+  metroCal[metroCal.use] = v; calSave(); calUI(); metroUI();
+}
+function calTick(){
+  if (!metroCal.on) return;
+  const per = 800, now = Date.now(), cal = calMs();
+  while (metroCal.start + metroCal.k * per < now + 140 + cal){
+    const at = metroCal.start + metroCal.k * per;
+    if (at > now - 30) metroClick(metro.ctx.currentTime + (at - now) / 1000 - metroOutLat() - cal / 1000, metroCal.k % 4 === 0);
+    metroCal.k++;
+  }
+}
+function calFrame(){
+  const f = $('#calFlash');
+  if (!metroCal.on){ f.classList.remove('on'); return; }
+  const el = Date.now() - metroCal.start;
+  f.classList.toggle('on', el >= 0 && el % 800 < 110);
+  requestAnimationFrame(calFrame);
+}
+function calStart(){
+  if (metro.running){ toast('Stop the metronome first'); return; }
+  if (!metroEnsureCtx()) return;
+  metroCal.on = true; metroCal.start = Date.now() + 500; metroCal.k = 0;
+  metroCal.timer = setInterval(calTick, 25);
+  requestAnimationFrame(calFrame);
+  calUI();
+}
+function calStop(){
+  if (metroCal.timer){ clearInterval(metroCal.timer); metroCal.timer = null; }
+  metroCal.on = false;
+  const f = document.getElementById('calFlash'); if (f) f.classList.remove('on');
+  if (document.getElementById('calTest')) calUI();
+}
+function metroSetOut(v){ metroCal.use = v === 'phones' ? 'phones' : 'speaker'; calSave(); calUI(); metroUI(); }
 async function metroLoadFB(){
   if (metro.fb) return metro.fb;
   const [A, F] = await Promise.all([import(FB_BASE + 'firebase-app.js'), import(FB_BASE + 'firebase-firestore.js')]);
@@ -3659,6 +3733,15 @@ $('#metroJoinGo').onclick = () => metroJoin($('#metroCode').value);
 $('#metroCode').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); metroJoin($('#metroCode').value); } });
 $('#metroLeaveBtn').onclick = () => { metroLeave(false); closeMenu(); };
 document.addEventListener('visibilitychange', () => { if (!document.hidden && metro.room) metroSyncClock(); });
+$('#metroOut').addEventListener('change', e => metroSetOut(e.target.value));
+$('#calOut').addEventListener('change', e => metroSetOut(e.target.value));
+$('#metroCalBtn').onclick = () => { $('#sheetBackdrop').classList.add('open'); $('#calSheet').classList.add('open'); calUI(); };
+$('#calTest').onclick = () => { if (metroCal.on) calStop(); else calStart(); };
+$('#calDone').onclick = () => closeMenu();
+$('#calMinus').onclick = () => calSet(calMs() - 5);
+$('#calPlus').onclick = () => calSet(calMs() + 5);
+$('#calSlider').addEventListener('input', e => calSet(Number(e.target.value)));
+calUI();
 metroUI();
 
 // ===== Cloud sync (Firebase Firestore) =====
