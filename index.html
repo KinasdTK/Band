@@ -388,7 +388,7 @@
   .searchwrap.has-q svg{top:calc(50% - 2px)}
   .instl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:75%;row-gap:8px;margin-bottom:14px;position:relative}
   .instl.hassig{padding-top:12px}
-  .inst-unit{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding:0 9px;min-width:0}
+  .inst-unit{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding:0 0 0 8px;min-width:0}
   .inst-unit .chord-token{width:auto;min-width:0}
   .instl .chord{align-self:flex-start}
   .instl .chord.has{padding-right:0}
@@ -405,7 +405,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.50</span>
+        <span class="version">v10.51</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -1180,16 +1180,44 @@ function renderLyrics(){
 function layoutInst(){
   const box = document.getElementById('lyrics');
   if (!box || !box.clientWidth) return;
-  box.querySelectorAll('.instl').forEach(line => {
-    const us = [...line.children];
-    for (const s of [1, 2, 4]){
+  const GAP = 8, PAD = 8;
+  const lines = [...box.querySelectorAll('.instl')];
+  const groups = [];
+  let cur = [];
+  lines.forEach(l => {
+    if (cur.length && cur[cur.length - 1].nextElementSibling !== l){ groups.push(cur); cur = []; }
+    cur.push(l);
+  });
+  if (cur.length) groups.push(cur);
+  const sigOf = l => [...l.children].map(u => u.querySelectorAll('.chord-token').length).join(',');
+  const fits = (l, s) => {
+    const us = [...l.children];
+    us.forEach(u => { u.style.gridColumn = 'span ' + s; });
+    return us.every(u => {
+      const toks = [...u.querySelectorAll('.chord-token')];
+      const col = (u.clientWidth - PAD) / toks.length;
+      return toks.every(tk => { const c = tk.querySelector('.chord'); return !c || c.offsetWidth + GAP <= col + 0.5; });
+    });
+  };
+  groups.forEach(g => {
+    const C = Math.min(4, Math.max(...g.map(l => l.children.length)));
+    const opts = [1, 2, 3, 4].filter(s => s <= C && C % s === 0);
+    const need = {};
+    g.forEach(l => {
+      l.style.gridTemplateColumns = 'repeat(' + C + ',minmax(0,1fr))';
+      let pick = opts[opts.length - 1];
+      for (const s of opts){ if (fits(l, s)){ pick = s; break; } }
+      const sg = sigOf(l);
+      need[sg] = Math.max(need[sg] || 1, pick);
+    });
+    g.forEach(l => {
+      const us = [...l.children], s = need[sigOf(l)];
       us.forEach(u => { u.style.gridColumn = 'span ' + s; });
-      if (!us.some(u => u.scrollWidth > u.clientWidth + 1)) break;
-    }
-    const w = line.clientWidth;
-    us.forEach((u, k) => {
-      const rowEnd = Math.abs(u.offsetLeft + u.offsetWidth - w) < 3;
-      u.classList.toggle('rb', k === us.length - 1 ? u.classList.contains('be') : rowEnd);
+      const w = l.clientWidth;
+      us.forEach((u, k) => {
+        const rowEnd = Math.abs(u.offsetLeft + u.offsetWidth - w) < 3;
+        u.classList.toggle('rb', k === us.length - 1 ? u.classList.contains('be') : rowEnd);
+      });
     });
   });
 }
