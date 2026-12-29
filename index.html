@@ -396,6 +396,17 @@
   .instl.hb .inst-unit.bs::before,.instl.hb .inst-unit.rb::after{content:'';position:absolute;top:.15em;bottom:.15em;width:2px;background:var(--muted);border-radius:1px}
   .instl.hb .inst-unit.bs::before{left:0}
   .instl.hb .inst-unit.rb::after{right:0}
+  #entryLyrics{position:relative}
+  .note-row{display:flex;align-items:center;gap:6px;margin:0 0 4px}
+  .note-row .section-note{flex:1;min-width:0;margin:0 0 8px}
+  .note-row .drag-h{margin-bottom:8px}
+  .note-row.dragging{position:relative;z-index:5;background:var(--surface);border-radius:10px;box-shadow:var(--shadow)}
+  .inst-item.note .section-note{flex:1;min-width:0;margin:0}
+  .metro-ctrl .metro-tap{flex:none;width:auto;min-width:46px;height:36px;padding:0 12px;border-radius:10px;background:var(--accent);color:#fff;font-weight:780;font-size:14px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+  #lyrics,#chordTypeBox{position:relative}
+  .note-drag{margin-left:auto;padding:2px 2px 2px 12px;font-size:18px;line-height:1;color:var(--accent);opacity:.75;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+  .section-note.dragging{position:relative;z-index:5;box-shadow:var(--shadow)}
+  .qe-on .note-drag,.bar-on .note-drag{pointer-events:none;opacity:.35}
 </style>
 </head>
 <body>
@@ -405,7 +416,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.51</span>
+        <span class="version">v10.56</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -439,6 +450,7 @@
           <button type="button" id="metroMinus" aria-label="Slower">−</button>
           <input type="range" id="metroSlider" min="60" max="120" step="1" value="90">
           <button type="button" id="metroPlus" aria-label="Faster">+</button>
+          <button type="button" id="metroTap" class="metro-tap">Tap</button>
         </div>
         <div class="metro-row"><span>Accent every</span>
           <select id="metroBeats"><option value="0">Off</option><option value="2">2 beats</option><option value="3">3 beats</option><option value="4" selected>4 beats</option><option value="6">6 beats</option></select>
@@ -1096,7 +1108,7 @@ function renderLyrics(){
     const noteVal = noteLineValue(line);
     if (noteVal !== null){
       flushPending();
-      if (noteVal) out.push(`<div class="section-note" data-note-edit="${li}"><span class="note-tag">NOTE</span><span>${esc(noteVal)}</span></div>`);
+      if (noteVal) out.push(`<div class="section-note" data-note-edit="${li}"><span class="note-tag">NOTE</span><span>${esc(noteVal)}</span><span class="note-drag" data-note-drag aria-label="Drag note">⠿</span></div>`);
       return;
     }
     const keyVal = keyLineValue(line);
@@ -1182,13 +1194,14 @@ function layoutInst(){
   if (!box || !box.clientWidth) return;
   const GAP = 8, PAD = 8;
   const lines = [...box.querySelectorAll('.instl')];
-  const groups = [];
-  let cur = [];
+  const gmap = new Map();
   lines.forEach(l => {
-    if (cur.length && cur[cur.length - 1].nextElementSibling !== l){ groups.push(cur); cur = []; }
-    cur.push(l);
+    let p = l.previousElementSibling;
+    while (p && !p.classList.contains('section-label')) p = p.previousElementSibling;
+    if (!gmap.has(p)) gmap.set(p, []);
+    gmap.get(p).push(l);
   });
-  if (cur.length) groups.push(cur);
+  const groups = [...gmap.values()];
   const sigOf = l => [...l.children].map(u => u.querySelectorAll('.chord-token').length).join(',');
   const fits = (l, s) => {
     const us = [...l.children];
@@ -1596,22 +1609,28 @@ function ctPrefill(li){
   });
   return items.sort((a, b) => a[0] - b[0]).map(x => x[1]).join(' ');
 }
+setupNoteDrag($('#chordTypeBox'), moveDraftLine);
 function renderChordType(opts){
   const box = $('#chordTypeBox');
   const lines = draft.lyrics.split('\n');
+  const shown = new Set();
   box.innerHTML = lines.map((line, li) => {
-    if (!line.trim()) return '<div style="height:10px"></div>';
-    if (noteLineValue(line) !== null) return `<div class="section-note"><span class="note-tag">NOTE</span><span>${esc(noteLineValue(line))}</span></div>`;
-    if (keyLineValue(line)) return `<div class="key-change">↑ Key change: ${esc(keyLineValue(line))}</div>`;
+    if (!line.trim()) return `<div style="height:10px" data-li="${li}"></div>`;
+    if (noteLineValue(line) !== null){
+      if (shown.has(li)) return '';
+      return `<div class="section-note" data-li="${li}"><span class="note-tag">NOTE</span><span>${esc(noteLineValue(line))}</span><span class="note-drag" data-note-drag aria-label="Drag note">⠿</span></div>`;
+    }
+    if (keyLineValue(line)) return `<div class="key-change" data-li="${li}">↑ Key change: ${esc(keyLineValue(line))}</div>`;
     if (lineIsSection(line)){
-      const lab = `<div class="section-label placement">${esc(line.trim().slice(1, -1))}</div>`;
+      const lab = `<div class="section-label placement" data-li="${li}">${esc(line.trim().slice(1, -1))}</div>`;
       if (!isInstrumentalSection(li)) return lab;
+      const noteHtml = sectionNoteIdx(li).map(j => { shown.add(j); return `<div class="section-note" data-li="${j}"><span class="note-tag">NOTE</span><span>${esc(noteLineValue(lines[j]))}</span><span class="note-drag" data-note-drag aria-label="Drag note">⠿</span></div>`; }).join('');
       const arr = (draft.instrumentals && draft.instrumentals[li]) || [];
       const ip = arr.map(x => String(x).trim()).filter(Boolean).join(' ');
-      return lab + `<div class="ct-line"><input class="ct-input" data-inst="${li}" data-orig="${esc(ip)}" value="${esc(ip)}" placeholder="Chords only, e.g. C F G Am" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="next"></div>`;
+      return lab + noteHtml + `<div class="ct-line" data-li="${li + 1}" data-end="${sectionBounds(li).end}"><input class="ct-input" data-inst="${li}" data-orig="${esc(ip)}" value="${esc(ip)}" placeholder="Chords only, e.g. C F G Am" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="next"></div>`;
     }
     const pre = ctPrefill(li);
-    return `<div class="ct-line"><input class="ct-input" data-li="${li}" data-orig="${esc(pre)}" value="${esc(pre)}" placeholder="Chords" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="next"><div class="ct-lyric">${esc(line)}</div></div>`;
+    return `<div class="ct-line" data-li="${li}"><input class="ct-input" data-li="${li}" data-orig="${esc(pre)}" value="${esc(pre)}" placeholder="Chords" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="next"><div class="ct-lyric">${esc(line)}</div></div>`;
   }).join('');
   const inputs = [...box.querySelectorAll('.ct-input')];
   inputs.forEach((inp, i) => inp.addEventListener('keydown', e => {
@@ -1796,6 +1815,13 @@ function chordOnlyNameLine(line){
   const m = String(line).trim().match(/^\[([^\]]+)\]$/);
   return !!m && /\b(intro|outro|solo|break|bridge)\b/i.test(m[1]);
 }
+function sectionNoteIdx(label){
+  const lines = draft.lyrics.split('\n');
+  const {start, end} = sectionBounds(label);
+  const out = [];
+  for (let j = start; j < end; j++) if (noteLineValue(lines[j]) !== null) out.push(j);
+  return out;
+}
 function rowMode(){ return testOn || !!(draft && draft.mixed); }
 function sectionLyricIdx(label){
   const lines = draft.lyrics.split('\n');
@@ -1812,12 +1838,17 @@ function prepRows(){
     ensureInstrumental(li);
     const arr = draft.instrumentals[li];
     const lyr = sectionLyricIdx(li);
+    const nts = sectionNoteIdx(li);
     let lay = draft.layouts[li];
     if (!Array.isArray(lay)){
       lay = [];
+      nts.forEach(() => lay.push('N'));
       for (let k = 0; k < Math.ceil(arr.length / 4); k++) lay.push('R');
       lyr.forEach(() => lay.push('L'));
     }
+    let nn = lay.filter(x => x === 'N').length;
+    while (nn > nts.length){ lay.splice(lay.lastIndexOf('N'), 1); nn--; }
+    while (nn < nts.length){ lay.unshift('N'); nn++; }
     let nl = lay.filter(x => x === 'L').length;
     while (nl > lyr.length){ lay.splice(lay.lastIndexOf('L'), 1); nl--; }
     while (nl < lyr.length){ lay.push('L'); nl++; }
@@ -1862,7 +1893,7 @@ function restructureRows(parsed){
       const label = map[i], rows = [], lay = [];
       for (let j = i + 1; j < end; j++){
         const ln = lines[j];
-        if (isMetaLine(ln)){ emit(j); continue; }
+        if (isMetaLine(ln)){ emit(j); if (noteLineValue(ln) !== null) lay.push('N'); continue; }
         if (!ln.trim()){
           if (cm[j] && cm[j].length) chunkRows(cm[j], rows, lay); else emit(j);
           continue;
@@ -1929,7 +1960,7 @@ function clearSection(labelLine){
     if (rowMode()){
       draft.instrumentals[labelLine] = [];
       draft.layouts = draft.layouts || {};
-      draft.layouts[labelLine] = (draft.layouts[labelLine] || []).filter(x => x === 'L');
+      draft.layouts[labelLine] = (draft.layouts[labelLine] || []).filter(x => x === 'L' || x === 'N');
       const {start, end} = sectionBounds(labelLine);
       Object.keys(draft.marks).forEach(key => {
         const m = key.match(/^l(\d+)t/);
@@ -2020,8 +2051,13 @@ function instrumentalHTML(labelLine){
 function instrumentalBlockHTML(label){
   const arr = draft.instrumentals[label], lay = draft.layouts[label];
   const lyr = sectionLyricIdx(label), lines = draft.lyrics.split('\n');
-  let r = 0, l = 0;
+  let r = 0, l = 0, n = 0;
+  const nts = sectionNoteIdx(label);
   const items = lay.map(x => {
+    if (x === 'N'){
+      const nj = nts[n++];
+      return `<div class="inst-item note"><div class="section-note" data-li="${nj}"><span class="note-tag">NOTE</span><span>${esc(noteLineValue(lines[nj]))}</span></div></div>`;
+    }
     if (x === 'R'){
       const base = r * 4; r++;
       return `<div class="inst-item"><div class="inst-row">` +
@@ -2237,7 +2273,7 @@ function renderChordEntry(){
         ${isInstrumentalSection(li) ? `<button class="mini-btn" data-add-sec="${li}">Add</button>` : ''}
         <button class="mini-btn" data-clear="${li}">Clear</button></div>`);
       if (isInstrumentalSection(li)){
-        if (rowMode()){ chunks.push(instrumentalBlockHTML(li)); sectionLyricIdx(li).forEach(j => consumed.add(j)); }
+        if (rowMode()){ chunks.push(instrumentalBlockHTML(li)); sectionLyricIdx(li).forEach(j => consumed.add(j)); sectionNoteIdx(li).forEach(j => consumed.add(j)); }
         else chunks.push(instrumentalHTML(li));
       }
       return;
@@ -2341,20 +2377,28 @@ function buildChordPro(){
     if (kv){ out.push('[Key: ' + kv + ']'); return; }
     if (lineIsSection(line)){
       out.push(line.trim());
+      if (isInstrumentalSection(li) && !rowMode()){
+        sectionNoteIdx(li).forEach(j => { const v = noteLineValue(lines[j]); if (v) out.push('[Note: ' + v + ']'); consumed.add(j); });
+      }
       if (isInstrumentalSection(li) && rowMode()){
         const arr = draft.instrumentals[li], lay = draft.layouts[li], lyr = sectionLyricIdx(li);
-        let r = 0, l = 0;
+        let r = 0, l = 0, n = 0;
+        const nts = sectionNoteIdx(li);
         const items = lay.map(x => x === 'R'
           ? {row: arr.slice(r * 4, r * 4 + 4).map(c => c.trim()), r: r++}
+          : x === 'N'
+          ? {text: (noteLineValue(lines[nts[n]]) ? '[Note: ' + noteLineValue(lines[nts[n++]]) + ']' : (n++, null))}
           : {text: serializeLine(lines[lyr[l]], lyr[l++])});
         items.forEach(it => { if (it.row) while (it.row.length && !it.row[it.row.length - 1]) it.row.pop(); });
         while (items.length && items[items.length - 1].row && !items[items.length - 1].row.length) items.pop();
         items.forEach(it => {
+          if (it.text === null) return;
           if (it.text !== undefined) out.push(it.text);
           else if (!it.row.length) out.push('[-]');
           else out.push(it.row.map(c => '[' + (c.trim() === '-' ? '--' : c ? convertNumberChord(c, li).trim() : '-') + ']').join('  '));
         });
         lyr.forEach(j => consumed.add(j));
+        nts.forEach(j => consumed.add(j));
         return;
       }
       if (isInstrumentalSection(li)){
@@ -2928,6 +2972,116 @@ $('#cpUp').onclick = () => { cpRoot = (cpRoot + 1) % 12; cpRender(); };
   box.addEventListener('pointerup', () => finish(true));
   box.addEventListener('pointercancel', () => finish(false));
 })();
+function setupNoteDrag(root, commit){
+  let d = null;
+  const tick = () => {
+    if (!d) return;
+    if (d.y < 90) window.scrollBy(0, -10);
+    else if (d.y > window.innerHeight - 70) window.scrollBy(0, 10);
+    d.item.style.transform = 'translateY(' + (d.y - d.startY + window.scrollY - d.startScroll) + 'px)';
+    let to = 0;
+    d.others.forEach(it => { const r = it.getBoundingClientRect(); if (r.top + r.height / 2 < d.y) to++; });
+    d.to = to;
+    const rr = root.getBoundingClientRect(), ref = d.others[to], last = d.others[d.others.length - 1];
+    const top = ref ? ref.getBoundingClientRect().top - rr.top - 3 : (last ? last.getBoundingClientRect().bottom - rr.top + 2 : 0);
+    d.line.style.top = top + 'px';
+    d.raf = requestAnimationFrame(tick);
+  };
+  const finish = ok => {
+    if (!d) return;
+    const x = d; d = null;
+    cancelAnimationFrame(x.raf);
+    x.item.classList.remove('dragging');
+    x.item.style.transform = '';
+    x.line.remove();
+    if (!ok) return;
+    const ref = x.others[x.to], last = x.others[x.others.length - 1];
+    const ins = ref ? Number(ref.dataset.li) : (last ? (last.dataset.end !== undefined ? Number(last.dataset.end) : Number(last.dataset.li) + 1) : x.li + 1);
+    commit(x.li, ins);
+  };
+  root.addEventListener('pointerdown', e => {
+    const h = e.target.closest('[data-note-drag]');
+    if (!h || d || !root.contains(h)) return;
+    const item = h.closest('[data-li]');
+    if (!item) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const li = Number(item.dataset.li);
+    const others = [...root.children].filter(c => c !== item && c.dataset && c.dataset.li !== undefined && c.offsetHeight > 12);
+    const line = document.createElement('div');
+    line.className = 'drop-line';
+    root.appendChild(line);
+    d = {item, others, line, li, to: 0, startY: e.clientY, y: e.clientY, startScroll: window.scrollY, raf: 0};
+    try { h.setPointerCapture(e.pointerId); } catch(_){}
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    item.classList.add('dragging');
+    tick();
+  });
+  root.addEventListener('pointermove', e => { if (d){ d.y = e.clientY; e.preventDefault(); } });
+  root.addEventListener('pointerup', () => finish(true));
+  root.addEventListener('pointercancel', () => finish(false));
+}
+function moveDraftLine(from, ins){
+  if (typeof commitChordType === 'function' && ctActive) commitChordType();
+  let lines = draft.lyrics.split('\n');
+  const labelBefore = k => { for (let j = Math.min(k, lines.length) - 1; j >= 0; j--) if (lineIsSection(lines[j])) return j; return -1; };
+  const fromLabel = labelBefore(from);
+  const toLabel = labelBefore(ins);
+  let atEnd = false;
+  if (toLabel >= 0 && isInstrumentalSection(toLabel)){
+    const end = sectionBounds(toLabel).end;
+    if (ins >= end){ ins = end; atEnd = true; } else ins = toLabel + 1;
+  }
+  if (ins === from || ins === from + 1){ renderChordType({noFocus: true}); return; }
+  if (fromLabel >= 0 && isInstrumentalSection(fromLabel) && Array.isArray(draft.layouts[fromLabel])){
+    const rank = sectionNoteIdx(fromLabel).indexOf(from);
+    let seen = -1;
+    const lay = draft.layouts[fromLabel];
+    for (let k = 0; k < lay.length; k++){ if (lay[k] === 'N' && ++seen === rank){ lay.splice(k, 1); break; } }
+  }
+  const ln = lines.splice(from, 1)[0];
+  const dest = ins > from ? ins - 1 : ins;
+  lines.splice(dest, 0, ln);
+  const f = k => k === from ? dest : (from < dest ? (k > from && k <= dest ? k - 1 : k) : (k >= dest && k < from ? k + 1 : k));
+  const marks = {};
+  Object.keys(draft.marks).forEach(key => {
+    const m = key.match(/^l(\d+)t(\d+)$/);
+    marks[m ? 'l' + f(Number(m[1])) + 't' + m[2] : key] = draft.marks[key];
+  });
+  draft.marks = marks;
+  const inst = {}, lay2 = {};
+  Object.keys(draft.instrumentals || {}).forEach(k => { inst[f(Number(k))] = draft.instrumentals[k]; });
+  Object.keys(draft.layouts || {}).forEach(k => { lay2[f(Number(k))] = draft.layouts[k]; });
+  draft.instrumentals = inst;
+  draft.layouts = lay2;
+  draft.lyrics = lines.join('\n');
+  draft.originalLyrics = draft.lyrics;
+  if ($('#fLyrics')) $('#fLyrics').value = draft.lyrics;
+  if (toLabel >= 0){
+    const dl = f(toLabel);
+    if (isInstrumentalSection(dl) && Array.isArray(draft.layouts[dl])){
+      if (atEnd) draft.layouts[dl].push('N'); else draft.layouts[dl].unshift('N');
+    }
+  }
+  adjUndo.length = 0;
+  lastFocus = null;
+  renderChordType({noFocus: true});
+}
+function moveSongLine(from, ins){
+  if (ins === from || ins === from + 1) return;
+  const s = currentSong();
+  if (!s) return;
+  const old = s.content || '';
+  const lines = old.split('\n');
+  const ln = lines.splice(from, 1)[0];
+  lines.splice(ins > from ? ins - 1 : ins, 0, ln);
+  const nc = lines.join('\n');
+  s.content = nc;
+  remapBars(s, old, nc);
+  save();
+  renderLyrics();
+  toast('Note moved');
+}
 function commitRowDrag(sec, from, to){
   const arr = draft.instrumentals[sec], lay = draft.layouts[sec];
   if (!arr || !lay) return;
@@ -2935,11 +3089,24 @@ function commitRowDrag(sec, from, to){
   while (arr.length % 4) arr.push('');
   const rows = [];
   for (let k = 0; k < arr.length; k += 4) rows.push(arr.slice(k, k + 4));
-  let r = 0;
-  const items = lay.map(x => x === 'R' ? {row: rows[r++]} : {});
+  let r = 0, nk = 0;
+  const items = lay.map(x => x === 'R' ? {row: rows[r++]} : x === 'N' ? {note: true, k: nk++} : {});
   const [mv] = items.splice(from, 1);
   items.splice(to, 0, mv);
-  draft.layouts[sec] = items.map(x => x.row ? 'R' : 'L');
+  if (mv.note){
+    const rank = items.filter(x => x.note).indexOf(mv);
+    if (rank !== mv.k){
+      const nts = sectionNoteIdx(sec), lines = draft.lyrics.split('\n');
+      const texts = nts.map(j => lines[j]);
+      texts.splice(rank, 0, texts.splice(mv.k, 1)[0]);
+      nts.forEach((j, i) => { lines[j] = texts[i]; });
+      draft.lyrics = lines.join('\n');
+      draft.originalLyrics = draft.lyrics;
+      if ($('#fLyrics')) $('#fLyrics').value = draft.lyrics;
+      adjUndo.length = 0;
+    }
+  }
+  draft.layouts[sec] = items.map(x => x.row ? 'R' : x.note ? 'N' : 'L');
   draft.instrumentals[sec] = items.filter(x => x.row).flatMap(x => x.row);
   lastFocus = null;
   adjRender(false);
@@ -3288,6 +3455,7 @@ function saveViewerNote(idx, text, isNew){
   toast(text ? 'Note saved' : 'Note removed');
 }
 $('#lyrics').addEventListener('click', e => {
+  if (e.target.closest('[data-note-drag]')) return;
   const add = e.target.closest('[data-note-add]');
   if (add){
     const idx = Number(add.dataset.noteAdd) + 1;
@@ -3302,6 +3470,7 @@ $('#lyrics').addEventListener('click', e => {
     openNoteSheet(current, text => saveViewerNote(idx, text, false));
   }
 });
+setupNoteDrag($('#lyrics'), moveSongLine);
 function firstVisibleLine(){
   const bar = document.querySelector('#screen-viewer .topbar');
   const limit = (bar ? bar.offsetHeight : 60) + 4;
@@ -3607,7 +3776,7 @@ function metroUI(){
   const n = metro.beats || 4;
   const dots = $('#metroDots');
   if (dots.children.length !== n) dots.innerHTML = '<i></i>'.repeat(n);
-  ['#metroSlider', '#metroMinus', '#metroPlus', '#metroBeats'].forEach(s => { $(s).disabled = guest; });
+  ['#metroSlider', '#metroMinus', '#metroPlus', '#metroTap', '#metroBeats'].forEach(s => { $(s).disabled = guest; });
   const sb = $('#metroStart');
   sb.textContent = guest ? (metro.running ? 'Playing' : 'Waiting for host') : (metro.running ? 'Stop' : 'Start');
   sb.disabled = guest;
@@ -3848,6 +4017,22 @@ $('#metroStart').onclick = () => { metroEnsureCtx(); metroToggle(); };
 $('#metroPanel').addEventListener('pointerdown', () => { if (metro.ctx && metro.ctx.state !== 'running') { try { metro.ctx.resume().then(metroUI); } catch(e){} } });
 $('#metroMinus').onclick = () => metroSetBpm(metro.bpm - 1);
 $('#metroPlus').onclick = () => metroSetBpm(metro.bpm + 1);
+(function(){
+  let taps = [], resetT = null;
+  const btn = $('#metroTap');
+  btn.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if (btn.disabled) return;
+    const now = performance.now();
+    if (taps.length && now - taps[taps.length - 1] > 2500) taps = [];
+    taps.push(now);
+    if (taps.length > 5) taps.shift();
+    if (taps.length >= 2) metroSetBpm(60000 / ((taps[taps.length - 1] - taps[0]) / (taps.length - 1)));
+    clearTimeout(resetT);
+    resetT = setTimeout(() => { taps = []; }, 2500);
+  });
+  btn.addEventListener('click', e => e.preventDefault());
+})();
 $('#metroSlider').addEventListener('input', e => metroSetBpm(Number(e.target.value)));
 $('#metroBeats').addEventListener('change', e => {
   metro.beats = Number(e.target.value);
