@@ -372,12 +372,20 @@
   .clock-beat.on{background:var(--accent)}
   .clock-info{font-size:12px;font-weight:650;color:var(--muted);max-width:320px;line-height:1.5}
   .tempo-row{display:flex;gap:8px}
-  .tempo-row .input{flex:1;min-width:0}
   .tempo-tap{flex:0 0 64px;border-radius:12px;background:var(--accent);color:#fff;font-weight:780;font-size:15px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
   .empty-badge{display:inline-block;margin-left:8px;padding:2px 7px;border-radius:999px;background:var(--surface2);color:var(--muted);font-size:11px;font-weight:700;vertical-align:middle}
-  .tempo-step{flex:0 0 40px;border-radius:12px;background:var(--surface2);color:var(--text);font-size:20px;font-weight:700;touch-action:manipulation}
+  .tempo-in{position:relative;flex:1;min-width:0}
+  .tempo-in .input{width:100%;padding-right:66px}
+  .tempo-steps{position:absolute;right:5px;top:50%;transform:translateY(-50%);display:flex;gap:3px}
+  .tempo-step{width:28px;height:28px;border-radius:8px;background:var(--surface2);color:var(--text);font-size:16px;font-weight:700;line-height:1;padding:0;touch-action:manipulation}
   #fTempo{-moz-appearance:textfield}
   #fTempo::-webkit-outer-spin-button,#fTempo::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+  .search{padding-right:42px}
+  .search::-webkit-search-cancel-button{-webkit-appearance:none;display:none}
+  .search-clear{display:none;position:absolute;right:8px;top:50%;transform:translateY(-50%);width:30px;height:30px;border-radius:50%;background:var(--surface2);color:var(--muted);font-size:13px;line-height:1;align-items:center;justify-content:center}
+  .searchwrap.has-q .search-clear{display:flex}
+  .searchwrap.has-q{position:sticky;top:var(--lib-tb,56px);z-index:15;background:var(--bg);padding:6px 0 10px;margin:0 0 8px}
+  .searchwrap.has-q svg{top:calc(50% - 2px)}
 </style>
 </head>
 <body>
@@ -387,7 +395,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.45</span>
+        <span class="version">v10.47</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -396,7 +404,7 @@
     <div class="content">
       <div class="searchwrap">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input id="search" class="search" type="search" placeholder="Search songs or artists" autocomplete="off">
+        <input id="search" class="search" type="search" placeholder="Search songs or artists" autocomplete="off"><button type="button" id="searchClear" class="search-clear" aria-label="Clear search">✕</button>
       </div>
       <div id="songList" class="song-list"></div>
       <button class="fab" id="addBtn" aria-label="Add song">+</button>
@@ -541,7 +549,7 @@
         <div class="grid2">
           <div class="field">
             <label class="label" for="fTempo">Tempo</label>
-            <div class="tempo-row"><input id="fTempo" class="input" type="number" inputmode="numeric" placeholder="BPM (optional)"><button type="button" id="tempoDown" class="tempo-step" aria-label="BPM down 1">−</button><button type="button" id="tempoUp" class="tempo-step" aria-label="BPM up 1">+</button><button type="button" id="tempoTap" class="tempo-tap">Tap</button></div>
+            <div class="tempo-row"><div class="tempo-in"><input id="fTempo" class="input" type="number" inputmode="numeric" placeholder="BPM (optional)"><span class="tempo-steps"><button type="button" id="tempoDown" class="tempo-step" aria-label="BPM down 1">−</button><button type="button" id="tempoUp" class="tempo-step" aria-label="BPM up 1">+</button></span></div><button type="button" id="tempoTap" class="tempo-tap">Tap</button></div>
           </div>
           <div class="field">
             <label class="label" for="fTime">Time signature</label>
@@ -808,7 +816,14 @@ function isEmptySong(s){
   const noLyric = !String(s.content || '').replace(/\[[^\]]*\]/g, '').trim();
   return noKey || noLyric;
 }
+function syncSearchBar(){
+  const w = $('#search').closest('.searchwrap');
+  w.classList.toggle('has-q', !!$('#search').value);
+  const tb = document.querySelector('#screen-library .topbar');
+  if (tb) w.style.setProperty('--lib-tb', tb.offsetHeight + 'px');
+}
 function renderLibrary(){
+  syncSearchBar();
   const q = $('#search').value.trim().toLowerCase();
   const list = songs.filter(s => {
     if (favOnly && !s.favorite) return false;
@@ -2469,6 +2484,9 @@ function importSongs(file){
 }
 
 $('#search').addEventListener('input', renderLibrary);
+$('#searchClear').addEventListener('pointerdown', e => e.preventDefault());
+$('#searchClear').onclick = () => { $('#search').value = ''; renderLibrary(); };
+window.addEventListener('resize', syncSearchBar);
 function setInsertCollapsed(c){
   const box = $('#insertToggle').closest('.insert-section-box');
   box.classList.toggle('collapsed', c);
