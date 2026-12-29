@@ -374,6 +374,7 @@
   .tempo-row{display:flex;gap:8px}
   .tempo-row .input{flex:1;min-width:0}
   .tempo-tap{flex:0 0 64px;border-radius:12px;background:var(--accent);color:#fff;font-weight:780;font-size:15px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+  .empty-badge{display:inline-block;margin-left:8px;padding:2px 7px;border-radius:999px;background:var(--surface2);color:var(--muted);font-size:11px;font-weight:700;vertical-align:middle}
 </style>
 </head>
 <body>
@@ -383,7 +384,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.40</span>
+        <span class="version">v10.42</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -799,13 +800,23 @@ function syncFavBtn(){
   b.classList.toggle('fav-on', favOnly);
   b.setAttribute('aria-pressed', favOnly ? 'true' : 'false');
 }
+function isEmptySong(s){
+  const noKey = !String(s.key || '').trim();
+  const noLyric = !String(s.content || '').replace(/\[[^\]]*\]/g, '').trim();
+  return noKey || noLyric;
+}
 function renderLibrary(){
   const q = $('#search').value.trim().toLowerCase();
-  const list = songs.filter(s => (!favOnly || s.favorite) && (!q || (s.title + ' ' + (s.artist||'')).toLowerCase().includes(q)));
+  const list = songs.filter(s => {
+    if (favOnly && !s.favorite) return false;
+    if (!q) return !isEmptySong(s);
+    if ((s.title + ' ' + (s.artist||'')).toLowerCase().includes(q)) return true;
+    return q === 'empty' && isEmptySong(s);
+  });
   visibleIds = list.map(s => s.id);
   const el = $('#songList');
   if (!list.length){
-    el.innerHTML = `<div class="empty">${!songs.length ? 'No songs yet. Tap + to add your first song.' : (favOnly && !q ? 'No favorite songs yet. Select songs and tap ★ Favorite.' : 'No songs match your search.')}</div>`;
+    el.innerHTML = `<div class="empty">${!songs.length ? 'No songs yet. Tap + to add your first song.' : (!q && !favOnly ? 'No songs to show. Search "empty" to see songs with no key or no lyrics.' : favOnly && !q ? 'No favorite songs yet. Select songs and tap ★ Favorite.' : 'No songs match your search.')}</div>`;
     updateSelBar();
     return;
   }
@@ -815,7 +826,7 @@ function renderLibrary(){
       <div class="song-top">
         <span class="sel-dot">${selected.has(s.id) ? '✓' : ''}</span>
         <div style="flex:1;min-width:0">
-          <h3 class="song-title">${esc(s.title)}${s.favorite ? '<span class="fav-star">★</span>' : ''}${s.versions && s.versions.length ? `<span class="ver-badge">${s.versions.length + 1} vers</span>` : ''}</h3>
+          <h3 class="song-title">${esc(s.title)}${s.favorite ? '<span class="fav-star">★</span>' : ''}${isEmptySong(s) ? '<span class="empty-badge">empty</span>' : ''}${s.versions && s.versions.length ? `<span class="ver-badge">${s.versions.length + 1} vers</span>` : ''}</h3>
           ${s.artist ? `<div class="song-artist">${esc(s.artist)}</div>` : ''}
         </div>
         ${s.key ? `<span class="key-badge">${esc(s.key)}</span>` : ''}
@@ -1510,6 +1521,13 @@ function renderChordType(opts){
     if (e.key !== 'Enter') return;
     e.preventDefault();
     if (inputs[i + 1]) inputs[i + 1].focus(); else inp.blur();
+  }));
+  inputs.forEach(inp => inp.addEventListener('blur', () => {
+    const li = inp.dataset.inst !== undefined ? Number(inp.dataset.inst) : Number(inp.dataset.li);
+    const toks = inp.value.split(/[\s,|]+/).filter(Boolean);
+    if (!toks.length) return;
+    const out = toks.map(c => convertNumberChord(c, li)).join(' ');
+    if (out !== inp.value.trim()) inp.value = out;
   }));
   ctActive = true;
   ctTarget = null;
