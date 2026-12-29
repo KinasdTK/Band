@@ -371,6 +371,9 @@
   .clock-beat{width:120px;height:120px;border-radius:50%;background:var(--line)}
   .clock-beat.on{background:var(--accent)}
   .clock-info{font-size:12px;font-weight:650;color:var(--muted);max-width:320px;line-height:1.5}
+  .tempo-row{display:flex;gap:8px}
+  .tempo-row .input{flex:1;min-width:0}
+  .tempo-tap{flex:0 0 64px;border-radius:12px;background:var(--accent);color:#fff;font-weight:780;font-size:15px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 </style>
 </head>
 <body>
@@ -380,7 +383,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.38</span>
+        <span class="version">v10.40</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -504,7 +507,7 @@
     <div class="content editor">
       <div class="step-track" id="stepTrack">
         <div class="step-pill active" data-pill="1" title="Details"><span class="num">1</span><span class="lbl">Details</span></div>
-        <div class="step-pill" data-pill="2" title="Place chords"><span class="num">2</span><span class="lbl">Place chords</span></div>
+        <div class="step-pill" data-pill="2" title="Type chords"><span class="num">2</span><span class="lbl">Type chords</span></div>
         <div class="step-pill" data-pill="3" title="Enter chords"><span class="num">3</span><span class="lbl">Enter chords</span></div>
       </div>
 
@@ -534,7 +537,7 @@
         <div class="grid2">
           <div class="field">
             <label class="label" for="fTempo">Tempo</label>
-            <input id="fTempo" class="input" type="number" inputmode="numeric" placeholder="BPM (optional)">
+            <div class="tempo-row"><input id="fTempo" class="input" type="number" inputmode="numeric" placeholder="BPM (optional)"><button type="button" id="tempoTap" class="tempo-tap">Tap</button></div>
           </div>
           <div class="field">
             <label class="label" for="fTime">Time signature</label>
@@ -556,19 +559,8 @@
           <textarea id="fLyrics" class="textarea" placeholder="Type or paste the lyrics here.&#10;&#10;Leave a blank line between verses.&#10;Section labels like [Verse 1] or [Chorus] are optional."></textarea>
           <p class="hint">No chords yet. You'll tap the exact word or character where each chord changes in the next step.</p>
         </div>
-        <button class="primary" id="toStep2">Continue to chord placement</button>
+        <button class="primary" id="toStep2">Continue to chords</button>
         <button class="danger hidden" id="deleteBtn">Delete this song</button>
-      </div>
-
-      <div class="wizard-step" id="step2">
-        <h3 class="wizard-heading">Where do the chords change?</h3>
-        <p class="wizard-sub">Tap a word or character to mark it. Tap it again to remove the mark. Each marked spot gets its own chord in the next step.</p>
-        <p class="mark-count" id="markCount">0 chords marked</p>
-        <div class="placement-box" id="placementLyrics"></div>
-        <div class="wizard-actions">
-          <button class="secondary" data-step="1">Back</button>
-          <button class="primary" id="toStep3">Add chords</button>
-        </div>
       </div>
 
       <div class="wizard-step" id="step2q">
@@ -1159,7 +1151,7 @@ function captureLine(step){
       return line;
     }
     if (step === 2){
-      const el = [...document.querySelectorAll('#placementLyrics [data-li]')].find(e => e.getBoundingClientRect().bottom > bar + 2);
+      const el = [...document.querySelectorAll('#chordTypeBox [data-li]')].find(e => e.getBoundingClientRect().bottom > bar + 2);
       return el ? Number(el.dataset.li) : 0;
     }
     if (step === 3) return editorTopLine();
@@ -1179,7 +1171,7 @@ function restoreLine(step, line){
         window.scrollTo(0, window.scrollY + ta.getBoundingClientRect().top + o - bar - 8);
       }
     } else if (step === 2){
-      const els = [...document.querySelectorAll('#placementLyrics [data-li]')];
+      const els = [...document.querySelectorAll('#chordTypeBox [data-li]')];
       const el = els.find(e => Number(e.dataset.li) >= line) || els[els.length - 1];
       if (el) window.scrollTo(0, window.scrollY + el.getBoundingClientRect().top - bar - 6);
     } else if (step === 3){
@@ -1435,7 +1427,7 @@ function goStep(n, opts){
       draft.marks = {};
       draft.originalLyrics = draft.lyrics;
     }
-    if (testActive()) renderChordType(opts); else renderPlacement();
+    renderChordType(opts);
   }
   if (n === 3){ cpInitKey(); adjUndo.length = 0; lastFocus = null; renderChordEntry(); if (opts.line !== undefined) setTimeout(() => scrollEditorToLine(opts.line), 0); }
   $$('.wizard-step').forEach(el => el.classList.remove('active'));
@@ -1445,7 +1437,7 @@ function goStep(n, opts){
   const ctq = n === 2 && testActive();
   cpDock(ctq);
   $(ctq ? '#step2q' : '#step' + n).classList.add('active');
-  const l2 = document.querySelector('.step-pill[data-pill="2"] .lbl'); if (l2) l2.textContent = testActive() ? 'Type chords' : 'Place chords';
+  const l2 = document.querySelector('.step-pill[data-pill="2"] .lbl'); if (l2) l2.textContent = 'Type chords';
   $$('.step-pill').forEach(p => {
     const num = Number(p.dataset.pill);
     p.classList.toggle('active', num === n);
@@ -1487,7 +1479,7 @@ function cpDock(toQ){
 }
 $('#qPianoBtn').onclick = () => qPanels('piano');
 $('#qCpBtn').onclick = () => qPanels('cp');
-function testActive(){ return isKin() && localStorage.getItem('bandbook.testmode') === '1'; }
+function testActive(){ return true; }
 function ctPrefill(li){
   const items = [];
   Object.keys(draft.marks).forEach(k => {
@@ -1556,35 +1548,6 @@ $('#ctSaveBtn').onclick = saveWizard;
 function lineIsSection(line){
   const t = line.trim();
   return /^\[[^\]]+\]$/.test(t) && !isChordName(t.slice(1,-1)) && !keyLineValue(t) && noteLineValue(t) === null;
-}
-
-function renderPlacement(){
-  const box = $('#placementLyrics');
-  const lines = draft.lyrics.split('\n');
-  box.innerHTML = lines.map((line, li) => {
-    if (!line.trim()) return `<div data-li="${li}" style="height:11px"></div>`;
-    if (noteLineValue(line) !== null) return `<div class="section-note" data-li="${li}"><span class="note-tag">NOTE</span><span>${esc(noteLineValue(line))}</span></div>`;
-    if (keyLineValue(line)) return `<div class="key-change" data-li="${li}">↑ Key change: ${esc(keyLineValue(line))}</div>`;
-    if (lineIsSection(line)) return `<div class="section-label placement" data-li="${li}">${esc(line.trim().slice(1,-1))}</div>`;
-    const tokens = tokensForLine(line);
-    return `<div class="placement-line" data-li="${li}">` + tokens.map((tok, ti) => {
-      if (tok.space) return '&nbsp;'.repeat(tok.text.length);
-      const key = 'l' + li + 't' + ti;
-      const marked = Object.prototype.hasOwnProperty.call(draft.marks, key);
-      return `<span class="tap-word${marked ? ' marked' : ''}" data-key="${key}">${esc(tok.text)}</span>`;
-    }).join('') + '</div>';
-  }).join('');
-  box.querySelectorAll('.tap-word').forEach(el => {
-    el.onclick = () => {
-      const key = el.dataset.key;
-      if (Object.prototype.hasOwnProperty.call(draft.marks, key)) delete draft.marks[key];
-      else draft.marks[key] = '';
-      if (navigator.vibrate) navigator.vibrate(8);
-      renderPlacement();
-    };
-  });
-  const count = Object.keys(draft.marks).length;
-  $('#markCount').textContent = count + (count === 1 ? ' chord marked' : ' chords marked');
 }
 
 function orderedMarkKeys(){
@@ -3231,7 +3194,6 @@ $('#leaveBackdrop').onclick = closeLeaveDialog;
 $('#leaveDiscard').onclick = () => { closeLeaveDialog(); show('library'); };
 $('#leaveSave').onclick = () => { if (saveDraftData()){ closeLeaveDialog(); show('library'); } };
 $('#toStep2').onclick = () => goStep(2);
-$('#toStep3').onclick = () => goStep(3);
 $('#wizardNextBtn').onclick = () => goStep(Math.min(3, draftStep + 1));
 $('#saveSongBtn').onclick = saveWizard;
 $$('[data-step]').forEach(b => b.onclick = () => goStep(Number(b.dataset.step)));
@@ -3795,6 +3757,27 @@ function clockOpen(){
 }
 $('#metroClockBtn').onclick = clockOpen;
 $('#clockClose').onclick = () => $('#clockView').classList.remove('open');
+(function(){
+  let taps = [], resetT = null;
+  const btn = $('#tempoTap');
+  btn.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    const now = performance.now();
+    if (taps.length && now - taps[taps.length - 1] > 2500) taps = [];
+    taps.push(now);
+    if (taps.length > 5) taps.shift();
+    btn.textContent = String(Math.min(taps.length, 5));
+    if (taps.length >= 2){
+      const bpm = Math.round(60000 / ((taps[taps.length - 1] - taps[0]) / (taps.length - 1)));
+      const f = $('#fTempo');
+      f.value = Math.max(30, Math.min(300, bpm));
+      f.dispatchEvent(new Event('input', {bubbles: true}));
+    }
+    clearTimeout(resetT);
+    resetT = setTimeout(() => { taps = []; btn.textContent = 'Tap'; }, 2500);
+  });
+  btn.addEventListener('click', e => e.preventDefault());
+})();
 $('#metroOut').addEventListener('change', e => metroSetOut(e.target.value));
 $('#calOut').addEventListener('change', e => metroSetOut(e.target.value));
 $('#metroCalBtn').onclick = metroOpenCal;
