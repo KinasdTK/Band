@@ -407,6 +407,22 @@
   .note-drag{margin-left:auto;padding:2px 2px 2px 12px;font-size:18px;line-height:1;color:var(--accent);opacity:.75;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
   .section-note.dragging{position:relative;z-index:5;box-shadow:var(--shadow)}
   .qe-on .note-drag,.bar-on .note-drag{pointer-events:none;opacity:.35}
+
+  #impPick{position:fixed;inset:0;z-index:90;background:var(--bg);display:none;flex-direction:column;max-width:760px;margin:0 auto}
+  #impPick.open{display:flex}
+  #impPick .ip-head{padding:calc(12px + env(safe-area-inset-top)) 16px 8px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+  #impPick h3{margin:0;font-size:18px}
+  #impPick .ip-tools{padding:0 16px 8px;display:flex;gap:8px;align-items:center}
+  #impPick .ip-tools input{flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);font-size:16px}
+  #impPick button{font:inherit;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:12px;padding:9px 12px}
+  #impPick .ip-list{flex:1;overflow:auto;padding:0 16px 8px}
+  #impPick .ip-row{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line)}
+  #impPick .ip-row input{width:22px;height:22px;accent-color:var(--accent);flex:none}
+  #impPick .ip-row b{display:block;font-weight:650}
+  #impPick .ip-row small{color:var(--muted)}
+  #impPick .ip-foot{padding:10px 16px calc(14px + env(safe-area-inset-bottom));display:flex;gap:10px;border-top:1px solid var(--line)}
+  #impPick .ip-foot button{flex:1;padding:13px}
+  #impPick .ip-go{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:700}
 </style>
 </head>
 <body>
@@ -416,7 +432,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.58</span>
+        <span class="version">v10.62</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -811,10 +827,19 @@ function bumpTop(){ const b = baseSong(); if (!b) return; const i = songs.indexO
 function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
 function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
+function jumpToSong(id){
+  const el = document.querySelector('#songList .song-card[data-id="' + id + '"]');
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  window.scrollTo(0, Math.max(0, r.top + window.scrollY - (window.innerHeight - r.height) / 2));
+}
 function show(screen){
+  const prev = document.querySelector('.screen.active');
+  const fromViewer = !!prev && prev.id === 'screen-viewer' && screen === 'library';
   $$('.screen').forEach(s => s.classList.remove('active'));
   $('#screen-' + screen).classList.add('active');
   window.scrollTo(0,0);
+  if (fromViewer && currentId){ jumpToSong(currentId); requestAnimationFrame(() => jumpToSong(currentId)); }
   if (screen !== 'viewer') stopScroll();
   { const mp = $('#metroPanel'); if (mp && screen !== 'library') mp.classList.remove('open'); }
   if (screen === 'library'){ const pp = $('#pianoPanel'); if (pp) pp.classList.remove('open'); const pb = $('#pianoBtn'); if (pb) pb.classList.remove('on'); }
@@ -2542,15 +2567,15 @@ function nextSection(){
 }
 function stopScroll(){}
 
-let testMode = localStorage.getItem('bandbook.testmode') === '1';
+let testMode = localStorage.getItem('bandbook.testmode2') === '1';
 function isKin(){
   const n = (sync && sync.cfg && sync.cfg.device) || localStorage.getItem('bandbook.sync.name') || '';
   return String(n).trim().toLowerCase() === 'kin';
 }
 function syncTestBtn(){
-  const b = $('#testModeBtn'), e = $('#testModeState'), ok = isKin();
+  const b = $('#testModeBtn'), e = $('#testModeState'), ok = true;
   if (b) b.classList.toggle('hidden', !ok);
-  if (!ok) testMode = false; else testMode = localStorage.getItem('bandbook.testmode') === '1';
+  if (!ok) testMode = false; else testMode = localStorage.getItem('bandbook.testmode2') === '1';
   if (e) e.textContent = testMode ? 'On' : 'Off';
 }
 function openMenu(){ syncTestBtn(); $('#menuBackdrop')?.classList.add('open'); $('#sheetBackdrop').classList.add('open'); $('#menuSheet').classList.add('open'); }
@@ -2581,7 +2606,13 @@ function importSongs(file){
       const isHis = s => s && (s.singer !== undefined || s.bpm !== undefined) && s.artist === undefined && typeof s.content === 'string';
       const incoming = data.filter(s => s && s.title).map(s => isHis(s) ? Object.assign(fromDoc(Object.assign({}, s, {id: s.id || uid(), barContent: s.content, src: '譜庫'})), {his: true}) : ({id:s.id || uid(), title:s.title, artist:s.artist || '', key:s.key || '', tempo:s.tempo || '', timeSig:s.timeSig || '', content:s.content || '', favorite:!!s.favorite, ...cleanBars(s), ...(s.meta && typeof s.meta === 'object' ? {meta: s.meta} : {}), ...(Array.isArray(s.versions) && s.versions.length ? {versions: s.versions.map(v => ({artist:v.artist || '', key:v.key || '', tempo:v.tempo || '', timeSig:v.timeSig || '', content:v.content || '', ...cleanBars(v)}))} : {})}));
       const hisCount = incoming.filter(s => s.his).length;
-      if (!confirm('Import ' + incoming.length + ' songs?' + (hisCount ? '\n' + hisCount + ' are from 譜庫: songs with the same id will be updated (time signature and bars included).' : ' Your existing songs will be kept.'))) return;
+      impPickOpen(incoming);
+      return;
+    } catch(e){ toast('That file is not a valid songbook'); }
+  };
+  reader.readAsText(file);
+}
+function impApply(incoming){
       let added = 0, skipped = 0;
       incoming.forEach(s => {
         const same = songs.find(x => x.id === s.id);
@@ -2601,9 +2632,38 @@ function importSongs(file){
       });
       save(); renderLibrary(); closeMenu();
       toast(added + ' added' + (skipped ? ', ' + skipped + ' already in your songbook' : ''));
-    } catch(e){ toast('That file is not a valid songbook'); }
+}
+function impPickOpen(items){
+  const sel = new Set(items.map((_, i) => i));
+  const ov = $('#impPick'), list = $('#ipList'), q = $('#ipSearch');
+  const exists = s => songs.some(x => x.id === s.id);
+  const draw = () => {
+    const k = q.value.trim().toLowerCase();
+    list.innerHTML = '';
+    items.forEach((s, i) => {
+      if (k && !((s.title || '') + ' ' + (s.artist || '')).toLowerCase().includes(k)) return;
+      const r = document.createElement('label'); r.className = 'ip-row';
+      r.innerHTML = '<input type="checkbox"' + (sel.has(i) ? ' checked' : '') + '><span><b>' + esc(s.title) + '</b><small>' + esc([s.artist, s.key].filter(Boolean).join(' · ') + (exists(s) ? (s.artist || s.key ? ' · ' : '') + 'already in list' : '')) + '</small></span>';
+      r.querySelector('input').onchange = e => { e.target.checked ? sel.add(i) : sel.delete(i); cnt(); };
+      list.appendChild(r);
+    });
+    if (!list.children.length) list.innerHTML = '<p style="color:var(--muted);text-align:center;padding:24px">No songs found</p>';
+    cnt();
   };
-  reader.readAsText(file);
+  const cnt = () => { $('#ipCount').textContent = sel.size + ' / ' + items.length; $('#ipGo').textContent = 'Import ' + sel.size; };
+  const vis = () => items.map((s, i) => i).filter(i => { const k = q.value.trim().toLowerCase(); return !k || ((items[i].title || '') + ' ' + (items[i].artist || '')).toLowerCase().includes(k); });
+  q.value = '';
+  $('#ipAll').onclick = () => { vis().forEach(i => sel.add(i)); draw(); };
+  $('#ipNone').onclick = () => { vis().forEach(i => sel.delete(i)); draw(); };
+  q.oninput = draw;
+  $('#ipCancel').onclick = () => ov.classList.remove('open');
+  $('#ipGo').onclick = () => {
+    if (!sel.size){ toast('No songs selected'); return; }
+    const chosen = items.filter((s, i) => sel.has(i));
+    ov.classList.remove('open');
+    impApply(chosen);
+  };
+  ov.classList.add('open'); draw(); list.scrollTop = 0;
 }
 
 $('#search').addEventListener('input', renderLibrary);
@@ -3437,9 +3497,8 @@ $('#addBtn').onclick = () => openEditor(true);
 $('#menuBtn').onclick = openMenu;
 syncTestBtn();
 $('#testModeBtn').onclick = () => {
-  if (!isKin()) return;
   testMode = !testMode;
-  try { localStorage.setItem('bandbook.testmode', testMode ? '1' : '0'); } catch(e){}
+  try { localStorage.setItem('bandbook.testmode2', testMode ? '1' : '0'); } catch(e){}
   syncTestBtn();
   toast(testMode ? 'Test mode on' : 'Test mode off');
 };
@@ -3727,14 +3786,23 @@ function metroClick(audioTime, accent){
   o.connect(g); g.connect(c.destination);
   o.start(t); o.stop(t + 0.07);
 }
+function metroAnchor(){
+  if (!metro.ctx) return;
+  metro.anchor = {wall: Date.now(), audio: metro.ctx.currentTime};
+  metro.latFix = metroOutLat();
+}
+function metroLat(){ return (testMode && metro.latFix != null) ? metro.latFix : metroOutLat(); }
 function metroTick(){
   if (!metro.running || !metro.ctx) return;
-  const per = metroPeriod(), lat = metroOutLat(), cal = calMs();
+  const per = metroPeriod(), lat = metroLat(), cal = calMs();
   const now = Date.now();
-  while (metro.startLocal + metro.nextK * per < now + 140 + Math.max(0, cal)){
+  const ahead = testMode ? 240 : 140;
+  while (metro.startLocal + metro.nextK * per < now + ahead + Math.max(0, cal)){
     const at = metro.startLocal + metro.nextK * per;
     if (at > now - 30){
-      const audioT = metro.ctx.currentTime + (at - now) / 1000 - lat - cal / 1000;
+      const audioT = (testMode && metro.anchor)
+        ? metro.anchor.audio + (at - metro.anchor.wall) / 1000 - lat - cal / 1000
+        : metro.ctx.currentTime + (at - now) / 1000 - lat - cal / 1000;
       const accent = metro.beats > 0 && metro.nextK % metro.beats === 0;
       metroClick(audioT, accent);
     }
@@ -3744,6 +3812,7 @@ function metroTick(){
 function metroStartAt(startLocal){
   metroEnsureCtx();
   metroStopLocal(true);
+  metroAnchor();
   metro.running = true;
   metro.startLocal = startLocal;
   const per = metroPeriod(), now = Date.now();
@@ -3762,7 +3831,7 @@ let metroLastDot = -2;
 function metroFrame(){
   const dots = document.querySelectorAll('#metroDots i');
   if (metro.running){
-    const el = Date.now() - metroOutLat() * 1000 - metro.startLocal;
+    const el = Date.now() - metroLat() * 1000 - metro.startLocal;
     const n = metro.beats || 4;
     let idx = -1;
     if (el >= 0) idx = Math.floor(el / metroPeriod()) % n;
@@ -3888,7 +3957,9 @@ async function metroSyncClock(){
   if (!samples.length) return;
   samples.sort((a, b) => a.rtt - b.rtt);
   const best = samples.slice(0, 3).map(s => s.off).sort((a, b) => a - b);
-  metro.offset = best[Math.floor(best.length / 2)];
+  { const nb = best[Math.floor(best.length / 2)];
+    metro.offset = (testMode && metro.offSet && Math.abs(nb - metro.offset) < 50) ? metro.offset * 0.6 + nb * 0.4 : nb;
+    metro.offSet = true; }
   metro.rtt = samples[0].rtt;
   metro.spread = Math.round(best[best.length - 1] - best[0]);
   metro.nsamp = samples.length;
@@ -4053,7 +4124,15 @@ $('#metroEnterBtn').onclick = () => { $('#metroJoinForm').classList.remove('hidd
 $('#metroJoinGo').onclick = () => metroJoin($('#metroCode').value);
 $('#metroCode').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); metroJoin($('#metroCode').value); } });
 $('#metroLeaveBtn').onclick = () => { metroLeave(false); closeMenu(); };
-document.addEventListener('visibilitychange', () => { if (!document.hidden && metro.room) metroSyncClock(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  if (testMode && metro.running && metro.ctx){
+    try { metro.ctx.resume(); } catch(e){}
+    metroAnchor();
+    metro.nextK = Math.max(metro.nextK, Math.floor((Date.now() - metro.startLocal) / metroPeriod()));
+  }
+  if (metro.room) metroSyncClock();
+});
 function clockFrame(){
   const v = $('#clockView');
   if (!v.classList.contains('open')) return;
@@ -4444,5 +4523,9 @@ window.addEventListener('online', () => { if (sync.cfg && !sync.db) syncStart(sy
 })();
 
 </script>
+<div id="impPick"><div class="ip-head"><h3>Choose songs to import</h3><span id="ipCount" style="color:var(--muted);font-size:14px"></span></div>
+<div class="ip-tools"><input id="ipSearch" type="search" placeholder="Search songs" autocomplete="off"><button id="ipAll">Select all</button><button id="ipNone">Unselect all</button></div>
+<div class="ip-list" id="ipList"></div>
+<div class="ip-foot"><button id="ipCancel">Cancel</button><button class="ip-go" id="ipGo">Import</button></div></div>
 </body>
 </html>
