@@ -436,7 +436,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.66</span>
+        <span class="version">v10.68</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -1215,7 +1215,20 @@ function renderLyrics(){
   });
   flushPending();
   container.innerHTML = out.join('');
+  mergeBarRows(container);
   layoutInst();
+}
+function mergeBarRows(box){
+  box.querySelectorAll('.instl.hb').forEach(row => {
+    const first = row.firstElementChild, prev = row.previousElementSibling;
+    if (!first || first.classList.contains('bs')) return;
+    if (!prev || !prev.classList.contains('instl') || !prev.classList.contains('hb') || !prev.lastElementChild) return;
+    const tail = prev.lastElementChild;
+    while (first.firstChild) tail.appendChild(first.firstChild);
+    tail.classList.toggle('be', first.classList.contains('be'));
+    first.remove();
+    if (!row.children.length) row.remove();
+  });
 }
 
 function layoutInst(){
@@ -2585,11 +2598,16 @@ function syncTestBtn(){
 function openMenu(){ syncTestBtn(); $('#menuBackdrop')?.classList.add('open'); $('#sheetBackdrop').classList.add('open'); $('#menuSheet').classList.add('open'); }
 function closeMenu(){ $('#sheetBackdrop').classList.remove('open'); $('#menuSheet').classList.remove('open'); const ms = $('#metroSheet'); if (ms) ms.classList.remove('open'); const cs = $('#calSheet'); if (cs){ cs.classList.remove('open'); if (typeof calStop === 'function') calStop(); } const ss = $('#syncSheet'); if (ss) ss.classList.remove('open'); }
 
+function exportName(list, fallback){
+  if (list.length !== 1) return fallback;
+  const n = String(list[0].title || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  return n ? n + '.json' : fallback;
+}
 function exportSongs(){
   const blob = new Blob([JSON.stringify(songs, null, 2)], {type:'application/json'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = '44band-' + new Date().toISOString().slice(0,10) + '.json';
+  a.download = exportName(songs, '44band-' + new Date().toISOString().slice(0,10) + '.json');
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   closeMenu();
@@ -3659,7 +3677,7 @@ $('#selExport').onclick = () => {
   const blob = new Blob([JSON.stringify(chosen, null, 2)], {type:'application/json'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = '44band-selected-' + new Date().toISOString().slice(0,10) + '.json';
+  a.download = exportName(chosen, '44band-selected-' + new Date().toISOString().slice(0,10) + '.json');
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   toast(chosen.length + ' song' + (chosen.length > 1 ? 's' : '') + ' exported');
