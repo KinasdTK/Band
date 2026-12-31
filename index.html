@@ -427,6 +427,44 @@
   #impPick .ip-foot{padding:10px 16px calc(14px + env(safe-area-inset-bottom));display:flex;gap:10px;border-top:1px solid var(--line)}
   #impPick .ip-foot button{flex:1;padding:13px}
   #impPick .ip-go{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:700}
+
+  #expPick{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.4);display:none;align-items:flex-end;justify-content:center}
+  #expPick.open{display:flex}
+  #expPick .ep-box{background:var(--bg);width:100%;max-width:760px;border-radius:24px 24px 0 0;padding:16px 18px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
+  #expPick h3{margin:0 0 4px;font-size:17px}
+  #expPick button{font:inherit;font-weight:650;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:14px;padding:14px}
+  #printArea{display:none}
+  @media print{
+    body>*:not(#printArea){display:none!important}
+    #printArea{display:block!important;color:#000;background:#fff;font-family:-apple-system,'PingFang HK','Noto Sans CJK TC',sans-serif;font-size:13pt}
+    #printArea .pv{page-break-after:always}
+    #printArea .pv:last-child{page-break-after:auto}
+    #printArea h1{font-size:22pt;margin:0 0 2pt}
+    #printArea .pm{color:#555;margin:0 0 14pt;font-size:11pt}
+    #printArea .ps{font-weight:700;margin:12pt 0 4pt;font-size:12pt}
+    #printArea .pn{color:#555;font-style:italic;margin:2pt 0}
+    #printArea .pk{color:#555;margin:6pt 0;font-size:11pt}
+    #printArea .pl{line-height:1.6;white-space:pre-wrap;break-inside:avoid}
+    #printArea .pc{display:flex;flex-wrap:wrap;align-items:flex-end;margin-bottom:6pt;break-inside:avoid}
+    #printArea .tk{display:inline-flex;flex-direction:column}
+    #printArea .tk b{font-weight:700;color:#b03a14;font-size:12pt;line-height:1.2;min-height:1.2em;padding-right:6pt}
+    #printArea .tk .ly{white-space:pre;line-height:1.5}
+    #printArea .tk b{position:relative}
+    #printArea .tk b.bst::before{content:'';position:absolute;left:-4pt;top:15%;height:70%;width:1.5pt;background:#666}
+    #printArea .tk b.ben::after{content:'';position:absolute;right:2pt;top:15%;height:70%;width:1.5pt;background:#666}
+    #printArea .tsig{position:absolute;left:0;bottom:100%;font-size:8pt;font-weight:700;font-style:normal;color:#555;line-height:1;white-space:nowrap}
+    #printArea .arw{font-style:normal;margin-right:2pt}
+    #printArea .pc.hassig{padding-top:10pt}
+    #printArea .instl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:80%;margin:0 0 6pt;break-inside:avoid;position:relative}
+    #printArea .instl.hassig{padding-top:10pt}
+    #printArea .inst-unit{position:relative;display:flex;gap:10pt;padding:0 0 0 8pt;min-width:0;font-weight:700;color:#b03a14}
+    #printArea .instl .chord{position:relative}
+    #printArea .instl.hb .inst-unit.bs::before,#printArea .instl.hb .inst-unit.be::after{content:'';position:absolute;top:.1em;bottom:.1em;width:1.5pt;background:#666}
+    #printArea .instl.hb .inst-unit.bs::before{left:0}
+    #printArea .instl.hb .inst-unit.be::after{right:0}
+    #printArea .pr{display:flex;gap:18pt;margin:2pt 0 6pt;font-weight:700;color:#b03a14;break-inside:avoid}
+    @page{margin:14mm}
+  }
 </style>
 </head>
 <body>
@@ -436,7 +474,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.71</span>
+        <span class="version">v10.74</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -505,6 +543,7 @@
     <div class="topbar" id="viewerTop"><div class="bar">
       <button class="icon-btn" data-back aria-label="Back">‹</button>
       <h2 id="viewerBarTitle"></h2>
+      <button class="text-btn" id="exportOneBtn">Export</button>
       <button class="text-btn" id="editBtn">Edit</button>
     </div></div>
     <div class="content">
@@ -3610,6 +3649,97 @@ function firstVisibleLine(){
   const hit = els.find(el => el.getBoundingClientRect().bottom > limit && el.getBoundingClientRect().height > 12);
   return hit ? Number(hit.dataset.li) : 0;
 }
+
+const moveOverlays = () => ['printArea', 'expPick', 'impPick'].forEach(id => { const e = document.getElementById(id); if (e && e.parentElement !== document.body) document.body.appendChild(e); });
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', moveOverlays); else moveOverlays();
+function exportJson(list){
+  const blob = new Blob([JSON.stringify(list, null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = exportName(list, '44band-song-' + new Date().toISOString().slice(0,10) + '.json');
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast(list.length > 1 ? list.length + ' songs exported' : 'Song exported');
+}
+function pdfVersionHtml(title, v, label){
+  const lines = String(v.content || '').split('\n');
+  const sb = currentSong(), hasB = !!(sb && sb.bars && sb.bars.n);
+  let h = '<div class="pv"><h1>' + esc(title) + (label ? ' <small>' + esc(label) + '</small>' : '') + '</h1><div class="pm">' +
+    esc([v.artist, v.key ? 'Key ' + v.key : '', v.tempo ? v.tempo + ' BPM' : '', v.timeSig].filter(Boolean).join(' · ')) + '</div>';
+  lines.forEach((line, li) => {
+    const note = noteLineValue(line);
+    if (note !== null){ h += '<div class="pn">' + esc(note) + '</div>'; return; }
+    const kv = keyLineValue(line);
+    if (kv){ h += '<div class="pk">↑ Key change: ' + esc(kv) + '</div>'; return; }
+    if (!line.trim()){ h += '<div class="pl">&nbsp;</div>'; return; }
+    if (lineIsSection(line)){ h += '<div class="ps">' + esc(line.trim().slice(1, -1)) + '</div>'; return; }
+    if (!line.includes('[')){ h += '<div class="pl">' + esc(line) + '</div>'; return; }
+    const parts = [];
+    const re = /\[([^\]]*)\]([^\[]*)/g;
+    let m, first = true, n = 0;
+    while ((m = re.exec(line)) !== null){
+      if (first && m.index > 0) parts.push({c: '', t: line.slice(0, m.index), ci: -1});
+      first = false;
+      parts.push({c: m[1], t: m[2], ci: n++});
+    }
+    const cps = parts.filter(p => p.ci >= 0);
+    const chordOnly = parts.every(p => !p.t.trim());
+    const sig = hasB && cps.some(p => hasSigAt(li, p.ci));
+    const inner = p => p.c === '-' ? '&nbsp;' : chordInner(li, p.ci, dc(p.c));
+    if (chordOnly && hasB){
+      const groups = [];
+      cps.forEach(p => { if (!groups.length || isBarStart(li, p.ci)) groups.push([p]); else groups[groups.length - 1].push(p); });
+      h += '<div class="instl hb' + (sig ? ' hassig' : '') + '">' + groups.map(g => {
+        const bs = isBarStart(li, g[0].ci);
+        const be = /\bben\b/.test(barCls(li, g[g.length - 1].ci, n));
+        return '<span class="inst-unit' + (bs ? ' bs' : '') + (be ? ' be' : '') + '">' +
+          g.map(p => '<span class="chord-token"><span class="chord">' + decoHtml(li, p.ci) + inner(p) + '</span></span>').join('') + '</span>';
+      }).join('') + '</div>';
+      return;
+    }
+    if (chordOnly){
+      h += '<div class="pr">' + cps.filter(p => p.c && p.c !== '-').map(p => '<span>' + esc(dc(p.c)) + '</span>').join('') + '</div>';
+      return;
+    }
+    h += '<div class="pc' + (sig ? ' hassig' : '') + '">' + parts.map(p => {
+      const cls = hasB && p.ci >= 0 ? barCls(li, p.ci, n) : '';
+      const ch = p.ci >= 0 ? (hasB ? decoHtml(li, p.ci) : '') + inner(p) : '';
+      return '<span class="tk"><b class="' + cls.trim() + '">' + ch + '</b><span class="ly">' + esc(p.t || ' ') + '</span></span>';
+    }).join('') + '</div>';
+  });
+  return h + '</div>';
+}
+function exportPdf(s){
+  const vs = Array.isArray(s.versions) && s.versions.length ? s.versions : [s];
+  const sid = currentId, sver = curVer;
+  let html = '';
+  try {
+    currentId = s.id;
+    html = vs.map((v, i) => { curVer = Array.isArray(s.versions) && s.versions.length ? i + 1 : 0; return pdfVersionHtml(s.title, v, vs.length > 1 ? 'Ver.' + (i + 1) : ''); }).join('');
+  } finally { currentId = sid; curVer = sver; }
+  const pa = $('#printArea');
+  pa.innerHTML = html;
+  mergeBarRows(pa);
+  let prevRow = null, grp = [];
+  const flush = () => { if (grp.length){ const C = Math.min(4, Math.max(...grp.map(r => r.children.length))); grp.forEach(r => { r.style.gridTemplateColumns = 'repeat(' + C + ',minmax(0,1fr))'; }); } grp = []; };
+  pa.querySelectorAll('.instl').forEach(r => { if (!(prevRow && r.previousElementSibling === prevRow)) flush(); grp.push(r); prevRow = r; });
+  flush();
+  const old = document.title;
+  document.title = exportName([s], '44band').replace(/\.json$/, '');
+  const done = () => { document.title = old; pa.innerHTML = ''; window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  setTimeout(() => window.print(), 100);
+}
+function exportOne(s){
+  $('#epTitle').textContent = 'Export ' + s.title;
+  const ov = $('#expPick');
+  ov.classList.add('open');
+  $('#epJson').onclick = () => { ov.classList.remove('open'); exportJson([s]); };
+  $('#epPdf').onclick = () => { ov.classList.remove('open'); exportPdf(s); };
+  $('#epCancel').onclick = () => ov.classList.remove('open');
+  ov.onclick = e => { if (e.target === ov) ov.classList.remove('open'); };
+}
+$('#exportOneBtn').onclick = () => { const s = baseSong(); if (s) exportOne(s); };
 $('#editBtn').onclick = () => openEditor(false, {step3: true, line: firstVisibleLine()});
 $('#wizardSaveBtn').onclick = saveWizard;
 $('#leaveCancel').onclick = closeLeaveDialog;
@@ -3688,6 +3818,7 @@ $('#selFav').onclick = () => {
 $('#selExport').onclick = () => {
   const chosen = songs.filter(s => selected.has(s.id));
   if (!chosen.length) return;
+  if (chosen.length === 1){ exportOne(chosen[0]); return; }
   const blob = new Blob([JSON.stringify(chosen, null, 2)], {type:'application/json'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -4593,5 +4724,7 @@ window.addEventListener('online', () => { if (sync.cfg && !sync.db) syncStart(sy
 <div class="ip-tools"><input id="ipSearch" type="search" placeholder="Search songs" autocomplete="off"><button id="ipAll">Select all</button><button id="ipNone">Unselect all</button></div>
 <div class="ip-list" id="ipList"></div>
 <div class="ip-foot"><button id="ipCancel">Cancel</button><button class="ip-go" id="ipGo">Import</button></div></div>
+<div id="expPick"><div class="ep-box"><h3 id="epTitle">Export song</h3><button id="epJson">JSON file (for 44band)</button><button id="epPdf">PDF file</button><button id="epCancel">Cancel</button></div></div>
+<div id="printArea"></div>
 </body>
 </html>
