@@ -468,6 +468,16 @@
 
   .key-in .input{padding-right:46px}
   #pianoPanel1{z-index:96}
+
+  #tunePick{position:fixed;inset:0;z-index:97;background:rgba(0,0,0,.4);display:none;align-items:flex-end;justify-content:center}
+  #tunePick.open{display:flex}
+  #tunePick .tp-box{background:var(--bg);width:100%;max-width:760px;border-radius:24px 24px 0 0;padding:16px 18px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
+  #tunePick h3{margin:0;font-size:17px}
+  #tunePick p{margin:0;color:var(--muted);font-size:13px}
+  #tunePick .tp-row{display:flex;align-items:center;gap:10px}
+  #tunePick .tp-row input{flex:1;min-width:0;text-align:center;font-size:20px;font-weight:700;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text)}
+  #tunePick button{font:inherit;font-weight:650;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:14px;padding:12px 16px}
+  #tunePick .tp-go{background:var(--accent);color:#fff;border-color:var(--accent)}
 </style>
 </head>
 <body>
@@ -477,7 +487,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.78</span>
+        <span class="version">v10.79</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -553,6 +563,9 @@
         </div>
         <div class="piano-keys"></div>
       </div>
+<div id="tunePick"><div class="tp-box"><h3>Piano tuning</h3><p>Pitch of A4 for the piano and chord player. Standard is 440 Hz.</p>
+<div class="tp-row"><button id="tpDown" aria-label="Down 1 Hz">−</button><input id="tpVal" type="number" inputmode="decimal" min="400" max="480" step="1"><span>Hz</span><button id="tpUp" aria-label="Up 1 Hz">+</button></div>
+<div class="tp-row"><button id="tpReset">Reset 440</button><button class="tp-go" id="tpDone" style="flex:1">Done</button></div></div></div>
   <!-- VIEWER -->
   <section id="screen-viewer" class="screen">
     <div class="topbar" id="viewerTop"><div class="bar">
@@ -770,6 +783,7 @@
     <button id="importBtn">Import songbook</button>
     <button id="syncMenuBtn">Cloud sync <span id="syncMenuState" style="float:right;color:var(--muted);font-weight:600;font-size:13px">Off</span></button>
     <button id="testModeBtn">Test mode <span id="testModeState" style="float:right;color:var(--muted);font-weight:600;font-size:13px">Off</span></button>
+    <button id="tuneBtn">Tuning (A = <span id="tuneState">440</span> Hz)</button>
     <button id="themeBtn">Toggle light / dark</button>
   </div>
 </div>
@@ -3693,7 +3707,7 @@ function firstVisibleLine(){
   return hit ? Number(hit.dataset.li) : 0;
 }
 
-const moveOverlays = () => ['printArea', 'expPick', 'impPick', 'pianoPanel1'].forEach(id => { const e = document.getElementById(id); if (e && e.parentElement !== document.body) document.body.appendChild(e); });
+const moveOverlays = () => ['printArea', 'tunePick', 'expPick', 'impPick', 'pianoPanel1'].forEach(id => { const e = document.getElementById(id); if (e && e.parentElement !== document.body) document.body.appendChild(e); });
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', moveOverlays); else moveOverlays();
 function exportJson(list){
   const blob = new Blob([JSON.stringify(list, null, 2)], {type:'application/json'});
@@ -3882,6 +3896,21 @@ $('#selDelete').onclick = () => {
 };
 $('#importBtn').onclick = () => $('#importFile').click();
 $('#importFile').onchange = e => { if (e.target.files[0]) importSongs(e.target.files[0]); e.target.value = ''; };
+function setA4(v){
+  v = Math.round(Number(v) * 10) / 10;
+  if (!(v >= 400 && v <= 480)) v = pianoA4;
+  pianoA4 = v;
+  try { localStorage.setItem('bandbook.a4', String(v)); } catch(e){}
+  $('#tpVal').value = v;
+  $('#tuneState').textContent = v;
+}
+$('#tuneBtn').onclick = () => { closeMenu(); $('#tpVal').value = pianoA4; $('#tunePick').classList.add('open'); };
+$('#tpDown').onclick = () => setA4(pianoA4 - 1);
+$('#tpUp').onclick = () => setA4(pianoA4 + 1);
+$('#tpReset').onclick = () => setA4(440);
+$('#tpVal').addEventListener('change', () => setA4($('#tpVal').value));
+$('#tpDone').onclick = () => { setA4($('#tpVal').value); $('#tunePick').classList.remove('open'); };
+$('#tunePick').onclick = e => { if (e.target === $('#tunePick')) $('#tunePick').classList.remove('open'); };
 $('#themeBtn').onclick = () => {
   const root = document.documentElement;
   const dark = getComputedStyle(root).getPropertyValue('--bg').trim() === '#131211';
@@ -3905,6 +3934,7 @@ const PIANO_NOTES = [
 ];
 const BLACK_POS = {1:1,3:2,6:4,8:5,10:6};
 let pianoOctave = 4, audioCtx = null, pianoComp = null;
+let pianoA4 = (() => { const v = Number(localStorage.getItem('bandbook.a4')); return v >= 400 && v <= 480 ? v : 440; })();
 let pianoVolume = Math.min(10, Math.max(1, Number(localStorage.getItem('bandbook.pianovol')) || 6));
 function playNote(semi){
   const AC = window.AudioContext || window.webkitAudioContext;
@@ -3916,7 +3946,7 @@ function playNote(semi){
   }
   if (audioCtx.state === 'suspended') audioCtx.resume();
   const midi = 12 * (pianoOctave + 1) + semi;
-  const freq = 440 * Math.pow(2, (midi - 69) / 12);
+  const freq = pianoA4 * Math.pow(2, (midi - 69) / 12);
   const now = audioCtx.currentTime;
   const gain = audioCtx.createGain();
   gain.gain.setValueAtTime(0.0001, now);
@@ -3998,6 +4028,7 @@ setupPiano($('#pianoPanelQ'));
 
 updateOctave();
 updateVolume();
+$('#tuneState').textContent = pianoA4;
 $('#pianoBtn').onclick = () => { $('#pianoPanel').classList.toggle('open'); $('#pianoBtn').classList.toggle('on'); };
 
 renderLibrary();
