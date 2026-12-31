@@ -432,7 +432,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.62</span>
+        <span class="version">v10.63</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -2640,7 +2640,8 @@ function impPickOpen(items){
   const draw = () => {
     const k = q.value.trim().toLowerCase();
     list.innerHTML = '';
-    items.forEach((s, i) => {
+    items.map((s, i) => i).sort((a, b) => exists(items[a]) - exists(items[b]) || a - b).forEach(i => {
+      const s = items[i];
       if (k && !((s.title || '') + ' ' + (s.artist || '')).toLowerCase().includes(k)) return;
       const r = document.createElement('label'); r.className = 'ip-row';
       r.innerHTML = '<input type="checkbox"' + (sel.has(i) ? ' checked' : '') + '><span><b>' + esc(s.title) + '</b><small>' + esc([s.artist, s.key].filter(Boolean).join(' · ') + (exists(s) ? (s.artist || s.key ? ' · ' : '') + 'already in list' : '')) + '</small></span>';
