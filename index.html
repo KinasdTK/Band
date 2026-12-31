@@ -432,7 +432,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.64</span>
+        <span class="version">v10.65</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -688,7 +688,7 @@
             </div>
             <div class="cp-head cp-row2">
               <div class="cp-key"><button type="button" id="cpVolDown" aria-label="Volume down">−</button><span class="vol-label">Vol 6</span><button type="button" id="cpVolUp" aria-label="Volume up">+</button></div>
-              <div class="cp-key"><button type="button" id="cpInput" class="cp-tog" aria-pressed="false">Input</button><button type="button" id="cpNext" class="cp-tog hidden">Next →</button></div>
+              <div class="cp-key"><button type="button" id="cpInput" class="cp-tog" aria-pressed="false">Input</button><button type="button" id="cpBack" class="cp-tog hidden">← Back</button><button type="button" id="cpNext" class="cp-tog hidden">Next →</button></div>
             </div>
             <div class="cp-grid" id="cpGrid"></div>
           </div>
@@ -2881,6 +2881,7 @@ function cpSetInput(on){
   $('#cpInput').classList.toggle('on', on);
   $('#cpInput').setAttribute('aria-pressed', on ? 'true' : 'false');
   $('#cpNext').classList.toggle('hidden', !on);
+  $('#cpBack').classList.toggle('hidden', !on);
 }
 function cpFillChord(name){
   if (ctIsFloat()){
@@ -2891,6 +2892,21 @@ function cpFillChord(name){
   const el = adjInput(lastFocus);
   if (!el){ toast('Tap a chord box first'); return; }
   el.value = name;
+  el.dispatchEvent(new Event('input', {bubbles: true}));
+}
+function cpBackspace(){
+  if (ctIsFloat()){
+    if (!ctTarget || !ctTarget.isConnected){ toast('Tap a line first'); return; }
+    const parts = ctTarget.value.trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return;
+    parts.pop();
+    ctTarget.value = parts.join(' ');
+    return;
+  }
+  const el = adjInput(lastFocus);
+  if (!el){ toast('Tap a chord box first'); return; }
+  if (!el.value) return;
+  el.value = '';
   el.dispatchEvent(new Event('input', {bubbles: true}));
 }
 function cpNextBox(){
@@ -2975,6 +2991,7 @@ if (localStorage.getItem('bandbook.cpcollapsed') === '1') setCpCollapsed(true);
 });
 $('#cpInput').addEventListener('pointerdown', e => { e.preventDefault(); cpSetInput(!cpInputOn); });
 $('#cpInput').addEventListener('click', e => { if (e.detail === 0 && !window.__synth) cpSetInput(!cpInputOn); });
+$('#cpBack').addEventListener('pointerdown', e => { e.preventDefault(); cpBackspace(); });
 $('#cpNext').addEventListener('pointerdown', e => { e.preventDefault(); cpNextBox(); });
 $('#cpNext').addEventListener('click', e => { if (e.detail === 0 && !window.__synth) cpNextBox(); });
 window.addEventListener('orientationchange', () => setTimeout(cpRender, 300));
