@@ -436,7 +436,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.68</span>
+        <span class="version">v10.69</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -1225,7 +1225,7 @@ function mergeBarRows(box){
     if (!prev || !prev.classList.contains('instl') || !prev.classList.contains('hb') || !prev.lastElementChild) return;
     const tail = prev.lastElementChild;
     while (first.firstChild) tail.appendChild(first.firstChild);
-    tail.classList.toggle('be', first.classList.contains('be'));
+    tail.classList.toggle('be', row.children.length > 1 || first.classList.contains('be'));
     first.remove();
     if (!row.children.length) row.remove();
   });
