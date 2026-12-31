@@ -432,7 +432,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.63</span>
+        <span class="version">v10.64</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -3347,7 +3347,7 @@ function startQuickEdit(el){
       const val = clean();
       finished = true;
       if (!val || val === shown){ restore(); exitQuickEdit(); return; }
-      writeQuickEdit(li, ci, val);
+      writeQuickEdit(li, ci, qeConvert(val, li));
       exitQuickEdit();
       renderLyrics();
       toast('Chord updated');
@@ -3358,12 +3358,24 @@ function startQuickEdit(el){
     finished = true;
     const val = clean();
     if (!val || val === shown){ restore(); return; }
-    writeQuickEdit(li, ci, val);
-    el.innerHTML = decos + esc(val);
+    const cv = qeConvert(val, li);
+    writeQuickEdit(li, ci, cv);
+    el.innerHTML = decos + esc(cv);
     toast('Chord updated');
   });
   input.focus();
   input.select();
+}
+function qeConvert(val, li){
+  const s = currentSong();
+  if (!s || !/[1-7]/.test(val)) return val;
+  const saved = draft;
+  try {
+    draft = {lyrics: s.content || '', key: s.key || '', marks: {}};
+    const out = convertNumberChord(val, li);
+    return out && out.trim() ? out.trim() : val;
+  } catch(e){ return val; }
+  finally { draft = saved; }
 }
 function writeQuickEdit(li, ci, val){
   const s = currentSong();
