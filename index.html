@@ -319,7 +319,11 @@
   .chord .sub.sbs::before{content:'';position:absolute;left:-6px;top:50%;width:2px;height:.8em;transform:translateY(-50%);background:var(--muted);border-radius:1px}
   .qe-on .chord[data-qli]{touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
   .step-sticky .step-track{position:sticky;top:calc(var(--tb-h,56px) - 1px);z-index:15;background:var(--bg);padding:8px 0 8px;margin:0 0 8px}
-  .cp-row2{justify-content:flex-start;gap:14px}
+  .cp-row2{justify-content:space-between;gap:6px;flex-wrap:nowrap}
+  .cp-row2 .cp-key{gap:4px;flex-shrink:1;min-width:0}
+  .cp-row2 .cp-key button{width:30px}
+  .cp-row2 .cp-key button.cp-tog{width:auto;padding:0 8px;font-size:12px;white-space:nowrap}
+  .cp-row2 .cp-key span{min-width:0;font-size:11px}
   .cp-key button.hidden{display:none}
   .ct-line{margin:0 0 12px}
   .ct-input{width:100%;box-sizing:border-box;height:32px;margin-bottom:3px;padding:0 10px;border-radius:8px;border:1px solid var(--accent);background:var(--accent-soft);color:var(--accent);font-size:15px;font-weight:750;outline:none}
@@ -432,7 +436,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.65</span>
+        <span class="version">v10.66</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
