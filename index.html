@@ -489,7 +489,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.82</span>
+        <span class="version">v10.83</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -782,6 +782,7 @@
   <div class="sheet-actions">
     <button id="selectBtn">Select songs</button>
     <button id="exportBtn">Export songbook (.json)</button>
+    <button id="kuExportBtn">Export for 譜庫</button>
     <button id="importBtn">Import songbook</button>
     <button id="syncMenuBtn">Cloud sync <span id="syncMenuState" style="float:right;color:var(--muted);font-weight:600;font-size:13px">Off</span></button>
     <button id="testModeBtn">Test mode <span id="testModeState" style="float:right;color:var(--muted);font-weight:600;font-size:13px">Off</span></button>
@@ -3860,6 +3861,69 @@ $('#fontDown').onclick = () => changeFont(-1);
 $('#scrollBtn').onclick = nextSection;
 $('#numBtn').onclick = () => { numberMode = !numberMode; renderLyrics(); };
 $('#lyricBtn').onclick = () => { hideLyrics = !hideLyrics; renderLyrics(); };
+function toKuSong(s){
+  const secMap = {intro:'Intro', verse:'Verse', chorus:'Chorus', bridge:'Bridge', solo:'Solo', break:'Break', interlude:'Interlude', instrumental:'Instrumental', outro:'Outro', ending:'Ending', coda:'Coda', prechorus:'Pre-Chorus', 'pre-chorus':'Pre-Chorus'};
+  const lines = String(s.content || '').split('\n');
+  const out = [];
+  const chordGroups = arr => {
+    if (!arr.length) return [];
+    const rows = [];
+    for (let i = 0; i < arr.length; i += 4) rows.push('| ' + arr.slice(i, i + 4).join(' ') + ' |');
+    return rows;
+  };
+  lines.forEach(raw => {
+    const line = raw.trim();
+    if (!line) { out.push(''); return; }
+    const sec = line.match(/^\[([^\]]+)\]$/);
+    if (sec){
+      const name = sec[1].trim();
+      const key = name.toLowerCase().replace(/\s+/g, '');
+      out.push((secMap[key] || name) + ' :');
+      return;
+    }
+    const chords = [...line.matchAll(/\[([^\]]*)\]/g)].map(m => m[1].trim()).filter(c => c && c !== '-' && c !== '--');
+    const text = line.replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim();
+    if (chords.length && !text){
+      chordGroups(chords).forEach(r => out.push(r));
+      return;
+    }
+    if (chords.length){
+      chordGroups(chords).forEach(r => out.push(r));
+      if (text) out.push(text);
+      return;
+    }
+    out.push(text);
+  });
+  return {
+    id: 'bk-' + s.id,
+    title: s.title || '',
+    singer: s.artist || '',
+    originalTitle: '',
+    key: s.key || '',
+    bpm: Number(s.tempo) || null,
+    timeSig: s.timeSig || '',
+    timeSigDisplay: s.timeSig || '',
+    lyricist: (s.meta && s.meta.lyricist) || '',
+    composer: (s.meta && s.meta.composer) || '',
+    arranger: (s.meta && s.meta.arranger) || '',
+    chartAuthor: '',
+    content: out.join('\n'),
+    status: '',
+    melody: '', note: '', link: (s.meta && s.meta.link) || '',
+    created: s.created || Date.now(),
+    updated: s.updated || Date.now()
+  };
+}
+$('#kuExportBtn').onclick = () => {
+  closeMenu();
+  const data = {version: 1, savedAt: Date.now(), songs: songs.map(toKuSong), singerImages: {}};
+  const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'puku-' + new Date().toISOString().slice(0,10) + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
 $('#exportBtn').onclick = exportSongs;
 $('#selectBtn').onclick = () => enterSelect();
 $('#selDone').onclick = exitSelect;
