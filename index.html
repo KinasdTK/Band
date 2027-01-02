@@ -478,6 +478,8 @@
   #tunePick .tp-row input{flex:1;min-width:0;text-align:center;font-size:20px;font-weight:700;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text)}
   #tunePick button{font:inherit;font-weight:650;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:14px;padding:12px 16px}
   #tunePick .tp-go{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+  .sync-info{margin:-6px 0 10px;font-size:12.5px;color:var(--muted);font-weight:600}
 </style>
 </head>
 <body>
@@ -487,7 +489,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.80</span>
+        <span class="version">v10.82</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -836,6 +838,7 @@
   <div class="grabber"></div>
   <h3>Cloud sync</h3>
   <p id="syncStatus">Not connected. Songs are saved on this device only.</p>
+  <p id="syncInfo" class="sync-info"></p>
   <div id="syncForm">
     <div class="field"><label class="label" for="syncName">Your name</label>
       <input id="syncName" class="input" placeholder="e.g. Mla" autocomplete="off"></div>
@@ -4029,6 +4032,7 @@ setupPiano($('#pianoPanelQ'));
 
 updateOctave();
 updateVolume();
+renderSyncInfo();
 $('#tuneState').textContent = pianoA4;
 $('#pianoBtn').onclick = () => { $('#pianoPanel').classList.toggle('open'); $('#pianoBtn').classList.toggle('on'); };
 
@@ -4638,7 +4642,7 @@ function syncPush(){
   if (!sync.db || !sync.joined) return;
   const F = sync.fs, col = id => F.doc(sync.db, 'bands', sync.cfg.band, 'songs', id);
   const ids = new Set();
-  let touched = false;
+  let touched = false, lastSong = '';
   songs.forEach(s => {
     if (SEED_IDS.has(s.id)) return;
     ids.add(s.id);
@@ -4647,6 +4651,7 @@ function syncPush(){
       if (!s.updated){ s.updated = Date.now(); s.updatedBy = sync.cfg.device || ''; touched = true; }
       F.setDoc(col(s.id), toDoc(s)).catch(e => syncStatus('error', e));
       sync.shadow[s.id] = sig;
+      lastSong = s.title || '';
     }
   });
   Object.keys(sync.shadow).forEach(id => {
@@ -4657,6 +4662,28 @@ function syncPush(){
   });
   saveShadow();
   if (touched) localStorage.setItem(STORE_KEY, JSON.stringify(songs));
+  markSynced(lastSong);
+}
+function syncInfoGet(){ try { return JSON.parse(localStorage.getItem('bandbook.sync.info') || 'null'); } catch(e){ return null; } }
+function renderSyncInfo(){
+  const i = syncInfoGet();
+  const el = $('#syncInfo');
+  if (!el) return;
+  if (!i){ el.textContent = 'No sync yet on this device.'; return; }
+  const d = new Date(i.at);
+  const day = d.toLocaleDateString(undefined, {day:'numeric', month:'short'});
+  const time = d.toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'});
+  el.textContent = 'Last sync: ' + day + ', ' + time + (i.song ? ' · ' + i.song : '');
+  el.title = i.song || '';
+}
+function markSynced(title){
+  if (!title){
+    const live = songs.filter(s => !SEED_IDS.has(s.id));
+    live.sort((a, b) => (b.updated || 0) - (a.updated || 0));
+    title = live.length ? live[0].title : '';
+  }
+  try { localStorage.setItem('bandbook.sync.info', JSON.stringify({at: Date.now(), song: title})); } catch(e){}
+  renderSyncInfo();
 }
 function syncStatus(state, info){
   sync.state = state;
@@ -4673,6 +4700,7 @@ function syncStatus(state, info){
   $('#syncConnectBtn').classList.toggle('hidden', on);
   $('#syncOffBtn').classList.toggle('hidden', !on);
   $('#syncUploadBtn').classList.toggle('hidden', !on);
+  renderSyncInfo();
 }
 function refreshAfterRemote(ids){
   renderLibrary();
@@ -4686,7 +4714,9 @@ function refreshAfterRemote(ids){
 }
 function onRemote(snap){
   const F = sync.fs;
-  syncStatus(snap.metadata.fromCache && !snap.metadata.hasPendingWrites ? 'cache' : 'online');
+  const onlineNow = !(snap.metadata.fromCache && !snap.metadata.hasPendingWrites);
+  syncStatus(onlineNow ? 'online' : 'cache');
+  if (onlineNow) markSynced();
   if (!sync.joined){
     const live = snap.docs.map(d => d.data()).filter(r => !r.deleted);
     if (live.length){
@@ -4703,6 +4733,7 @@ function onRemote(snap){
     localStorage.setItem(SYNC_CFG_KEY, JSON.stringify(sync.cfg));
   }
   const changed = new Set();
+  let lastRemote = '';
   snap.docChanges().forEach(ch => {
     if (ch.type === 'removed' || ch.doc.metadata.hasPendingWrites) return;
     const r = ch.doc.data(), id = r.id || ch.doc.id;
@@ -4721,6 +4752,7 @@ function onRemote(snap){
       const s = fromDoc(r);
       if (l && l.favorite) s.favorite = true;
       if (l) songs[idx] = s; else songs.unshift(s);
+      lastRemote = s.title || '';
       sync.shadow[id] = syncStamp(s);
       changed.add(id);
     }
@@ -4735,6 +4767,7 @@ function onRemote(snap){
     sync.applying = false;
     refreshAfterRemote(changed);
   }
+  if (lastRemote) markSynced(lastRemote);
   syncPush();
 }
 async function syncStart(cfg){
@@ -4788,6 +4821,7 @@ async function syncUploadAll(){
       sync.shadow[s.id] = syncStamp(s); sent++;
     }
     saveShadow();
+    markSynced();
     toast('Uploaded ' + sent + ' song' + (sent === 1 ? '' : 's') + (skipped ? '. ' + skipped + ' kept the newer cloud copy' : ''));
   } catch(e){ syncStatus('error', e); }
   btn.disabled = false; btn.textContent = "Upload this device's songs";
