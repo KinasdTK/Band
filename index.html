@@ -487,7 +487,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.79</span>
+        <span class="version">v10.80</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -843,6 +843,7 @@
   <div class="sheet-actions">
     <button id="syncConnectBtn">Connect</button>
     <button id="syncOffBtn" class="hidden">Disconnect</button>
+    <button id="syncUploadBtn" class="hidden">Upload this device's songs</button>
   </div>
 </div>
 <input type="file" id="importFile" accept=".json,application/json" class="hidden">
@@ -4671,6 +4672,7 @@ function syncStatus(state, info){
   $('#syncForm').classList.toggle('hidden', on);
   $('#syncConnectBtn').classList.toggle('hidden', on);
   $('#syncOffBtn').classList.toggle('hidden', !on);
+  $('#syncUploadBtn').classList.toggle('hidden', !on);
 }
 function refreshAfterRemote(ids){
   renderLibrary();
@@ -4768,6 +4770,29 @@ function openSync(){
   syncStatus(sync.state || (sync.cfg ? 'connecting' : 'off'));
 }
 $('#syncMenuBtn').onclick = openSync;
+async function syncUploadAll(){
+  if (!sync.db || !sync.fs) return toast('Connect to the cloud first');
+  const btn = $('#syncUploadBtn');
+  btn.disabled = true; btn.textContent = 'Uploading…';
+  try {
+    const F = sync.fs, col = F.collection(sync.db, 'bands', sync.cfg.band, 'songs');
+    const snap = await F.getDocs(col);
+    const cloud = {};
+    snap.forEach(d => { const r = d.data(); cloud[r.id || d.id] = r; });
+    let sent = 0, skipped = 0;
+    for (const s of songs){
+      if (SEED_IDS.has(s.id)) continue;
+      const c = cloud[s.id];
+      if (c && (c.updated || 0) > (s.updated || 0)){ skipped++; continue; }
+      await F.setDoc(F.doc(sync.db, 'bands', sync.cfg.band, 'songs', s.id), toDoc(s));
+      sync.shadow[s.id] = syncStamp(s); sent++;
+    }
+    saveShadow();
+    toast('Uploaded ' + sent + ' song' + (sent === 1 ? '' : 's') + (skipped ? '. ' + skipped + ' kept the newer cloud copy' : ''));
+  } catch(e){ syncStatus('error', e); }
+  btn.disabled = false; btn.textContent = "Upload this device's songs";
+}
+$('#syncUploadBtn').onclick = syncUploadAll;
 $('#syncConnectBtn').onclick = () => {
   const device = $('#syncName').value.trim() || 'Member';
   localStorage.setItem('bandbook.sync.name', device);
