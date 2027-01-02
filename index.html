@@ -489,7 +489,7 @@
   <section id="screen-library" class="screen active">
     <div class="topbar"><div class="bar">
       <div class="brand">
-        <span class="version">v10.83</span>
+        <span class="version">v10.84</span>
         <h1>44band</h1>
       </div>
       <button class="icon-btn" id="favFilterBtn" aria-label="Show only favorites" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
@@ -3797,6 +3797,16 @@ function exportOne(s){
   const ov = $('#expPick');
   ov.classList.add('open');
   $('#epJson').onclick = () => { ov.classList.remove('open'); exportJson([s]); };
+  $('#epKu').onclick = () => {
+    ov.classList.remove('open');
+    const data = {version: 1, savedAt: Date.now(), songs: [toKuSong(s)], singerImages: {}};
+    const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'puku-' + (s.title || 'song').replace(/[\\/:*?"<>|]/g, '-').slice(0, 80) + '.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
   $('#epPdf').onclick = () => { ov.classList.remove('open'); exportPdf(s); };
   $('#epCancel').onclick = () => ov.classList.remove('open');
   ov.onclick = e => { if (e.target === ov) ov.classList.remove('open'); };
@@ -4924,7 +4934,8 @@ window.addEventListener('online', () => { if (sync.cfg && !sync.db) syncStart(sy
 <div class="ip-tools"><input id="ipSearch" type="search" placeholder="Search songs" autocomplete="off"><button id="ipAll">Select all</button><button id="ipNone">Unselect all</button></div>
 <div class="ip-list" id="ipList"></div>
 <div class="ip-foot"><button id="ipCancel">Cancel</button><button class="ip-go" id="ipGo">Import</button></div></div>
-<div id="expPick"><div class="ep-box"><h3 id="epTitle">Export song</h3><button id="epJson">JSON file (for 44band)</button><button id="epPdf">PDF file</button><button id="epCancel">Cancel</button></div></div>
+<div id="expPick"><div class="ep-box"><h3 id="epTitle">Export song</h3><button id="epJson">JSON file (for 44band)</button>
+<button id="epKu">JSON file (for 譜庫)</button><button id="epPdf">PDF file</button><button id="epCancel">Cancel</button></div></div>
 <div id="printArea"></div>
 </body>
 </html>
